@@ -20,7 +20,7 @@
 
 // ─── 배포 버전 확인용 (설정 화면 "연결 테스트"에 표시) ───
 // 이 값이 바뀌지 않으면 Apps Script 에 최신 코드가 반영·재배포되지 않은 것입니다.
-var BUILD_VERSION_ = '2026-11-26-01 (지출품의서 회차 복구 · 업체 저장 분리 · 같은 이름 업체 우선)';
+var BUILD_VERSION_ = '2026-12-01-01 (거래처 저장 오류 수정)';
 
 // ─── DB 컬럼 매핑 (계약관리_v1.3 시트 기준) ───
 var COL_MAP_ = {
@@ -1060,6 +1060,8 @@ function apiSaveClient_(payload) {
       var oldRow = pvals[ptargetRow - 2];
       var beforeVals = { bizNo: oldRow[0] || '', name: oldRow[1] || '', ceo: oldRow[2] || '', address: oldRow[3] || '', tel: oldRow[11] || '' };
       var afterVals = { bizNo: bizNo, name: name, ceo: p.ceo || '', address: p.address || '', tel: p.tel || '' };
+      if (!bizNo) afterVals.bizNo = beforeVals.bizNo;
+      if (p.isNew) ['ceo', 'address', 'tel'].forEach(function (k) { if (!String(afterVals[k]).trim()) afterVals[k] = beforeVals[k]; });
       var clientLabels_ = { bizNo:'사업자번호', name:'상호', ceo:'대표자', address:'주소', tel:'전화번호' };
       var changesForLog = [];
       Object.keys(clientLabels_).forEach(function(k) {
@@ -1070,9 +1072,11 @@ function apiSaveClient_(payload) {
 
       if (bizNo) psheet.getRange(ptargetRow, 1).setValue(bizNo);   // 비어 있으면 기존 번호 유지
       psheet.getRange(ptargetRow, 2).setValue(name);
-      if (has_('ceo')) psheet.getRange(ptargetRow, 3).setValue(p.ceo);
-      psheet.getRange(ptargetRow, 4).setValue(p.address || '');
-      psheet.getRange(ptargetRow, 12).setValue(p.tel || '');
+      // '거래처 등록'인데 이미 있는 거래처면, 빈 칸으로 기존 정보를 지우지 않음 ('수정'은 빈 칸 = 삭제)
+      var write_ = function (col, v) { if (!p.isNew || String(v || '').trim()) psheet.getRange(ptargetRow, col).setValue(v || ''); };
+      write_(3, p.ceo);
+      write_(4, p.address);
+      write_(12, p.tel);
       psheet.getRange(ptargetRow, 11).setValue(today);
       result = 'updated';
       if (changesForLog.length) logChange_('거래처정보 수정', name, changesForLog);
