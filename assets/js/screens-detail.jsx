@@ -813,8 +813,9 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
                   <Icon name="file" size={14}/>도급계약서
                 </button>
               )}
-              {c.subcontractor && (
-                <button className="btn-primary" onClick={() => onOpenExpense && onOpenExpense(c)}>
+              {/* 직시공(도급업체 없음)도 제품대·기타비용 품의가 필요하므로 항상 표시 */}
+              {onOpenExpense && (
+                <button className="btn-primary" onClick={() => onOpenExpense(c)}>
                   <Icon name="file" size={14}/>지출품의서 생성
                 </button>
               )}

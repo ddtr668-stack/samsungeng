@@ -70,6 +70,7 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
     setSaving(true);
     try {
       await apiClient.saveClient({
+        isNew: !!editingClient.isNew,
         name: editingClient.name.trim(), bizNo: editingClient.bizNo.trim(),
         ceo: editingClient.ceo.trim(), address: editingClient.address.trim(), tel: editingClient.tel.trim(),
       });
