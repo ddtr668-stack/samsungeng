@@ -99,6 +99,21 @@ async function pushAppSettings(fields) {
   return apiFetch('saveAppSettings', { method:'POST', body:{ settings } });
 }
 
+// ─── 서버 응답 대기 제한 ───
+// 서버(Apps Script)가 멈추면 '저장 중'에서 끝없이 기다리지 않도록 시간이 지나면 끊고 안내한다.
+const API_TIMEOUT_GET_MS = 45 * 1000;
+const API_TIMEOUT_POST_MS = 60 * 1000;
+const API_TIMEOUT_LONG_MS = 5 * 60 * 1000;   // PDF 변환·백업처럼 오래 걸리는 작업
+const API_LONG_ROUTES = ['expensePdf', 'expensePdfHtml', 'runBackupNow', 'restoreBackup'];
+// 같은 내용을 다시 보내도 결과가 같은 저장 (두 번 저장돼도 중복이 생기지 않음)
+const API_REPEAT_SAFE_ROUTES = ['update', 'saveClient', 'saveSubcontractor', 'saveContractItems', 'saveAppSettings', 'setManager', 'updatePayment', 'updateUser'];
+function apiTimeoutMessage(route, method) {
+  if (method !== 'POST') return '서버 응답이 없습니다. 잠시 후 다시 시도하세요.';
+  return API_REPEAT_SAFE_ROUTES.includes(route)
+    ? '서버 응답이 없어 저장을 확인하지 못했습니다. 잠시 후 다시 저장하세요.'
+    : '서버 응답이 없어 저장을 확인하지 못했습니다. 중복 저장을 막기 위해 새로고침(↻)으로 저장됐는지 먼저 확인한 뒤 다시 저장하세요.';
+}
+
 // ─── 저수준 fetch ───
 async function apiFetch(route, opts = {}) {
   const url = getApiUrl();
@@ -124,9 +139,25 @@ async function apiFetch(route, opts = {}) {
     fetchOpts.headers = { 'Content-Type': 'text/plain;charset=utf-8' };
   }
 
-  const res = await fetch(fetchUrl, fetchOpts);
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-  const text = await res.text();
+  const limit = opts.timeoutMs || (API_LONG_ROUTES.includes(route) ? API_TIMEOUT_LONG_MS : method === 'POST' ? API_TIMEOUT_POST_MS : API_TIMEOUT_GET_MS);
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  if (ac) fetchOpts.signal = ac.signal;
+  const timer = ac ? setTimeout(() => ac.abort(), limit) : null;
+  let res, text;
+  try {
+    res = await fetch(fetchUrl, fetchOpts);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    text = await res.text();
+  } catch (e) {
+    if (e && e.name === 'AbortError') { const err = new Error(apiTimeoutMessage(route, method)); err.code = 'TIMEOUT'; throw err; }
+    if (e instanceof TypeError) {   // 'Failed to fetch' — 네트워크 끊김 또는 서버 일시 장애
+      const err = new Error('서버에 연결하지 못했습니다 (인터넷 연결 또는 서버 일시 장애). ' + (method === 'POST' ? apiTimeoutMessage(route, method).replace(/^서버 응답이 없어 /, '') : '잠시 후 다시 시도하세요.'));
+      err.code = 'NETWORK'; throw err;
+    }
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   let data;
   try { data = JSON.parse(text); }
   catch (e) { throw new Error('응답이 JSON이 아닙니다. GAS 웹앱이 로그인 페이지로 리다이렉트됐거나 접근 권한이 없습니다.\n원문: ' + text.substring(0,200)); }
