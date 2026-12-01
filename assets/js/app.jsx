@@ -86,6 +86,15 @@ const App = () => {
         await apiClient.logout();
         setLoginNotice('10분 동안 사용하지 않아 자동으로 로그아웃되었습니다.');
       }
+      // 지난번에 불러온 데이터가 있으면 먼저 보여주고, 최신 데이터는 뒤에서 교체
+      const cached = cachedData();
+      if (cached) {
+        setData(cached); setNeedLogin(false); setError(null); setLoading(false);
+        setLastActivity(Date.now());
+        // 실패하면 저장된 데이터 유지 · 로그인 만료는 hb:auth-required 가 처리
+        refreshData().then(setData).catch(() => setData(d => d && { ...d, _updating: false }));
+        return;
+      }
       const res = await loadInitialData();
       if (!res.needLogin) setLastActivity(Date.now());
       if (res.needLogin) { setNeedLogin(true); setData(null); setError(null); return; }
@@ -340,7 +349,7 @@ const App = () => {
             onSearch={handleGlobalSearch}
             onAddContract={() => route.screen === 'expense' ? setBulkExpenseOpen(true) : setNewContractOpen(true)}
             addLabel={route.screen === 'expense' ? '지출품의서' : '신규 계약'}
-            source={data._source}
+            source={data._updating ? 'updating' : data._source}
             onRefresh={refresh}
             viewManager={route.screen === 'detail' || route.screen === 'settings' ? 'all' : activeManager}
             onClearManager={() => setViewManager('all')}

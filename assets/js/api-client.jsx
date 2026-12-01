@@ -54,10 +54,12 @@ const setSheetName = (name) => {
 // ─── 로그인 토큰 ───
 const AUTH_TOKEN_KEY = 'hb.authToken';
 const AUTH_USER_KEY = 'hb.authUser';
-const getAuthToken = () => { try { return localStorage.getItem(AUTH_TOKEN_KEY) || ''; } catch { return ''; } };
+// 로그인 토큰은 이 탭에서만 유지(sessionStorage) → 브라우저를 새로 열면 로그인 화면부터. 새로고침은 로그인 유지.
+try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) { /* 예전에 남아 있던 토큰 삭제 */ }
+const getAuthToken = () => { try { return sessionStorage.getItem(AUTH_TOKEN_KEY) || ''; } catch { return ''; } };
 const getAuthUser = () => { try { return JSON.parse(localStorage.getItem(AUTH_USER_KEY)) || null; } catch { return null; } };
 const setAuth = (token, user) => {
-  if (token) localStorage.setItem(AUTH_TOKEN_KEY, token); else localStorage.removeItem(AUTH_TOKEN_KEY);
+  if (token) sessionStorage.setItem(AUTH_TOKEN_KEY, token); else sessionStorage.removeItem(AUTH_TOKEN_KEY);
   if (user) localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user)); else localStorage.removeItem(AUTH_USER_KEY);
 };
 const isLoggedIn = () => !!getAuthToken();
@@ -114,6 +116,7 @@ async function apiFetch(route, opts = {}) {
 
   let fetchUrl = url + (url.includes('?') ? '&' : '?') + qs.toString();
   const fetchOpts = { method, redirect: 'follow' };
+  if (opts.keepalive) fetchOpts.keepalive = true;
 
   if (method === 'POST') {
     // GAS webapp: text/plain 본문 사용 시 preflight 없이 통과
@@ -128,7 +131,8 @@ async function apiFetch(route, opts = {}) {
   try { data = JSON.parse(text); }
   catch (e) { throw new Error('응답이 JSON이 아닙니다. GAS 웹앱이 로그인 페이지로 리다이렉트됐거나 접근 권한이 없습니다.\n원문: ' + text.substring(0,200)); }
   if (data.ok === false) {
-    if (data.code === 'AUTH_REQUIRED') {
+    // 이미 로그아웃한 예전 요청의 응답이 새 로그인을 풀지 않도록 토큰이 같을 때만
+    if (data.code === 'AUTH_REQUIRED' && token === getAuthToken()) {
       setAuth(null, null);
       window.dispatchEvent(new Event('hb:auth-required'));
     }
@@ -157,6 +161,9 @@ const api = {
   async login(id, password) {
     const r = await apiFetch('login', { method:'POST', body:{ id, password } });
     setAuth(r.token, r.user);
+    // 다른 사용자의 저장 데이터는 화면에 보이지 않도록 지움
+    const prev = cache.get();
+    if (prev && !(prev.user && r.user && prev.user.id === r.user.id)) cache.clear();
     // 새로 로그인했으니 '마지막 사용 시각'을 지금으로 (예전 값 때문에 곧바로 자동 로그아웃되는 것 방지)
     try { localStorage.setItem('hb.lastActivity', String(Date.now())); } catch {}
     applyServerSettings(r.settings);
@@ -167,7 +174,8 @@ const api = {
     setAuth(null, null);
     cache.clear();
     try { localStorage.removeItem('hb.lastActivity'); } catch {}
-    if (token) { try { await apiFetch('logout', { params:{ token } }); } catch {} }
+    // 서버 세션 삭제는 뒤에서 — 화면은 기다리지 않고 바로 로그인 창으로 (창을 닫아도 요청은 전송)
+    if (token) apiFetch('logout', { params:{ token }, keepalive:true }).catch(() => {});
   },
   async changePassword(currentPassword, newPassword) {
     const r = await apiFetch('changePassword', { method:'POST', body:{ currentPassword, newPassword } });
@@ -345,8 +353,11 @@ async function loadInitialData() {
 // ─── 데이터 refresh ───
 async function refreshData() {
   if (!hasApiUrl()) throw new Error('API URL이 설정되지 않았습니다.');
+  const token = getAuthToken();
   const data = ensureIds(await api.bootstrap());
-  if (data.user) setAuth(getAuthToken(), data.user);
+  // 불러오는 사이 로그아웃·재로그인했으면 이 결과는 버림
+  if (token !== getAuthToken()) throw new Error('로그인 상태가 바뀌었습니다.');
+  if (data.user) setAuth(token, data.user);
   const enriched = { ...data, _source: 'api', _fetchedAt: Date.now() };
   cache.set(enriched);
   return enriched;
@@ -357,6 +368,11 @@ Object.assign(window, {
   apiClient: api,
   normalizeContractStatus, recountStatus,
   loadInitialData,
+  cachedData: () => {
+    const c = isLoggedIn() ? ensureIds(cache.get()) : null;
+    const me = getAuthUser();
+    return c && me && c.user && c.user.id === me.id ? { ...c, _source: 'cache', _cacheTs: cache.ts(), _updating: true } : null;
+  },
   refreshData,
   getApiUrl,
   getConfigApiUrl, shortApiUrl,
