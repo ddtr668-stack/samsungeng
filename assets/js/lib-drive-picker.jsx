@@ -125,12 +125,35 @@ function _applyTokenToGapi(token) {
 let _pendingToken = null;   // { promise, resolve, reject, timer }
 const TOKEN_WAIT_MS = 90 * 1000;   // 로그인 창에서 90초 동안 응답이 없으면 포기 (저장은 계속 진행)
 
+// ─── 자동 로그인: 한 번 고른 Google 계정을 기억 ───
+// 브라우저에 Google 계정이 여러 개면 매번 '계정을 선택하세요' 창이 떴음.
+// 처음 고른 계정의 이메일을 앱 사용자별로 저장해 두고 다음부터 그 계정으로 바로 로그인(창이 잠깐 떴다 닫힘).
+const GDRIVE_HINT_KEY = 'hb.gdrive.hint';
+function _hintKey() {
+  try { const u = typeof getAuthUser === 'function' ? getAuthUser() : null; return u && u.id ? GDRIVE_HINT_KEY + '.' + u.id : GDRIVE_HINT_KEY; }
+  catch (e) { return GDRIVE_HINT_KEY; }
+}
+const getDriveLoginHint = () => { try { return localStorage.getItem(_hintKey()) || ''; } catch (e) { return ''; } };
+const setDriveLoginHint = (email) => { try { email ? localStorage.setItem(_hintKey(), email) : localStorage.removeItem(_hintKey()); } catch (e) {} };
+
+// 로그인된 계정 이메일 확인 (Drive 권한만으로 가능 — 추가 동의 없음)
+async function _rememberDriveAccount(token) {
+  try {
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) return;
+    const j = await r.json();
+    const email = j && j.user && j.user.emailAddress;
+    if (email) setDriveLoginHint(email);
+  } catch (e) { /* 무시 — 다음 로그인 때 계정 선택 창이 뜰 뿐 */ }
+}
+
 function _saveToken(resp) {
   _accessToken = resp.access_token;
   _accessTokenExp = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
   _tokenChecked = true;
   try { localStorage.setItem(GDRIVE_TOKEN_KEY, JSON.stringify({ t: _accessToken, exp: _accessTokenExp })); } catch (e) {}
   _applyTokenToGapi(resp.access_token);
+  _rememberDriveAccount(resp.access_token);
   try { window.dispatchEvent(new CustomEvent('hb:drive-token', { detail: { exp: _accessTokenExp } })); } catch (e) {}
 }
 
@@ -193,7 +216,9 @@ function _openTokenPopup() {
   _pendingToken = p;
   try {
     // prompt '' : 처음 한 번만 동의 화면, 이후에는 계정 확인만 (창이 잠깐 떴다 닫힘)
-    _tokenClient.requestAccessToken({ prompt: '' });
+    // login_hint : 지난번에 고른 계정으로 바로 진행 (계정 선택 창 생략)
+    const hint = getDriveLoginHint();
+    _tokenClient.requestAccessToken(hint ? { prompt: '', login_hint: hint, hint } : { prompt: '' });
   } catch (e) {
     _onTokenResponse({ error: 'popup_failed_to_open', error_description: e.message });
   }
@@ -598,6 +623,8 @@ Object.assign(window, {
   requestAccessToken,
   hasDriveToken,
   clearDriveToken,
+  getDriveLoginHint,
+  setDriveLoginHint,
   startDriveLoginIfNeeded,
   driveFetch,
 });

@@ -10,6 +10,7 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
   const [driveApiKey, setDriveApiKey] = useState(getGDriveApiKey());
   const [driveClientId, setDriveClientId] = useState(getGDriveClientId());
   const [driveSaved, setDriveSaved] = useState(false);
+  const [driveHint, setDriveHint] = useState(() => (typeof getDriveLoginHint === 'function' ? getDriveLoginHint() : ''));
   // 스프레드시트 링크 · 이름 (사이드바에 표시)
   const [sheetUrl, setSheetUrlState] = useState(getSheetUrl());
   const [sheetName, setSheetNameState] = useState(getSheetName());
@@ -437,6 +438,18 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
             </button>
           )}
         </div>
+
+        {hasDriveCredentials() && (
+          <div style={{marginTop:14,padding:'10px 14px',background:'var(--bg-soft, #F6F5F1)',borderRadius:10,fontSize:12.5,display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+            <span style={{color:'var(--ink-3)'}}>Google 자동 로그인 계정</span>
+            <b>{driveHint || '아직 없음 (다음 Google 로그인 때 고른 계정으로 저장)'}</b>
+            {driveHint && (
+              <button className="btn-ghost" style={{marginLeft:'auto'}} onClick={() => { setDriveLoginHint(''); clearDriveToken(); setDriveHint(''); }}>
+                계정 바꾸기
+              </button>
+            )}
+          </div>
+        )}
 
         <div style={{marginTop:20,padding:'14px 16px',background:'var(--surface-2)',borderRadius:10,fontSize:12,color:'var(--ink-3)',lineHeight:1.7}}>
           <b style={{color:'var(--ink-2)'}}>🔐 준비 방법 (최초 1회, 약 15분)</b>
