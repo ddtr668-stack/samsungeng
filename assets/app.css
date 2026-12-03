@@ -1212,3 +1212,74 @@ button.xr-node:hover{background:var(--surface-2)}
   .xp-foot-btns{width:100%}
   .xp-foot-btns > button{flex:1 1 auto;white-space:nowrap}
 }
+
+/* ─── 계약 Drive 폴더 파일 선택창 (v3.49 · lib-drive-file-browser.jsx) ─── */
+.dfb-backdrop{position:fixed;inset:0;z-index:2147483000;background:rgba(14,31,22,.55);display:grid;place-items:center;padding:20px;backdrop-filter:blur(2px)}
+.dfb{background:var(--surface);border-radius:14px;width:100%;max-width:760px;max-height:min(86vh,760px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.3),0 4px 12px rgba(0,0,0,.15);animation:modalIn .15s ease-out}
+.dfb-head{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line)}
+.dfb-title{font-size:16.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dfb-sub{font-size:12px;color:var(--ink-3);margin-top:4px}
+.dfb-sub a{color:var(--green-700);font-weight:600;text-decoration:none}
+.dfb-sub a:hover{text-decoration:underline}
+.dfb-x{margin-left:auto;flex:none;width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink-3);cursor:pointer;font-size:14px}
+.dfb-x:hover{background:var(--surface-2);color:var(--ink-1)}
+.dfb-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.dfb-search{flex:1 1 160px;min-width:120px;height:32px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line-2);border-radius:7px;font:inherit;font-size:13px;background:#fff}
+.dfb-chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink-3);cursor:pointer;white-space:nowrap}
+.dfb-btn{height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:7px;background:#fff;color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.dfb-btn:hover:not(:disabled){background:var(--surface-2);border-color:var(--line-3)}
+.dfb-btn:disabled{opacity:.5;cursor:default}
+.dfb-btn.sm{height:28px;padding:0 10px;font-size:12px}
+.dfb-btn.pri{background:var(--green-800);border-color:var(--green-800);color:#fff}
+.dfb-btn.pri:hover:not(:disabled){background:var(--green-700);border-color:var(--green-700)}
+.dfb-btn.danger{background:#B3261E;border-color:#B3261E;color:#fff}
+.dfb-btn.danger:hover:not(:disabled){background:#8C1D17}
+.dfb-btn.link{border-color:transparent;background:transparent;color:var(--ink-3);padding:0 6px}
+.dfb-btn.link:hover{color:var(--green-800);background:transparent}
+.dfb-spin{display:inline-block;animation:dfbSpin .8s linear infinite}
+@keyframes dfbSpin{to{transform:rotate(360deg)}}
+.dfb-notice{padding:8px 20px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.dfb-notice.ok{background:var(--green-50);color:var(--green-800)}
+.dfb-notice.err{background:#FCEDEC;color:#8C1D17}
+.dfb-notice.info{background:#EEF4FA;color:#1a5490}
+.dfb-list{position:relative;flex:1;overflow-y:auto;min-height:220px;padding:6px 10px}
+.dfb-list.drag{outline:2px dashed var(--green-500);outline-offset:-8px;background:var(--green-25)}
+.dfb-dropmsg{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;color:var(--green-800);pointer-events:none;background:rgba(243,246,241,.85)}
+.dfb-empty{padding:48px 16px;text-align:center;color:var(--ink-3);font-size:13.5px;line-height:1.7}
+.dfb-empty.err{color:#8C1D17}
+.dfb-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid transparent;cursor:pointer;user-select:none}
+.dfb-row:hover{background:var(--surface-2)}
+.dfb-row.sel{background:var(--green-50);border-color:#C9D9CD}
+.dfb-row.other .dfb-name{color:var(--ink-3)}
+.dfb-row.busy{opacity:.6}
+.dfb-ic{flex:none;width:30px;font-size:20px;text-align:center}
+.dfb-main{flex:1;min-width:0}
+.dfb-name{font-size:13.5px;font-weight:600;color:var(--ink-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dfb-meta{font-size:11.5px;color:var(--ink-4);margin-top:2px}
+.dfb-acts{flex:none;display:flex;gap:2px}
+.dfb-act{width:32px;height:32px;border:0;border-radius:7px;background:transparent;cursor:pointer;font-size:15px;display:grid;place-items:center;text-decoration:none;opacity:.7}
+.dfb-act:hover:not(:disabled){background:#fff;opacity:1;box-shadow:0 0 0 1px var(--line)}
+.dfb-act:disabled{opacity:.25;cursor:not-allowed}
+.dfb-ren{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dfb-ren input{flex:1 1 180px;min-width:0;height:30px;box-sizing:border-box;padding:0 8px;border:1px solid var(--green-500);border-radius:6px;font:inherit;font-size:13px;outline:none;box-shadow:0 0 0 3px var(--green-50)}
+.dfb-ext{font-size:12.5px;color:var(--ink-3)}
+.dfb-del{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding:7px 9px;border-radius:7px;background:#FCEDEC;font-size:12px;color:#8C1D17}
+.dfb-del span{flex:1 1 200px}
+.dfb-foot{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--surface-2)}
+@media screen and (max-width:640px){
+  .dfb-backdrop{padding:0;align-items:stretch}
+  .dfb{max-width:none;max-height:none;height:100%;border-radius:0}
+  .dfb-head,.dfb-tools,.dfb-foot{padding-left:12px;padding-right:12px}
+  .dfb-list{padding:4px 4px}
+  .dfb-act{width:36px;height:36px;opacity:.85}
+  .dfb-foot .dfb-btn.pri{flex:1;justify-content:center;height:40px}
+  .dfb-foot .dfb-btn:not(.link){height:40px}
+}
+/* 영업담당 고정 (v3.49) */
+.xp-mgr{display:flex;align-items:center;gap:5px;min-width:0}
+.xp-mgr input{flex:1;min-width:0}
+.xp-prop .xp-mgr input.locked{background:transparent;color:var(--ink-1);font-weight:600;cursor:default;border-color:transparent}
+.xp-mgr-btn{flex:none;height:30px;padding:0 10px;border:1px solid var(--line-2);border-radius:6px;background:#fff;color:var(--ink-2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.xp-mgr-btn:hover{background:var(--surface-2)}
+.xp-mgr-btn.pri{background:var(--green-800);border-color:var(--green-800);color:#fff}
+.xp-mgr-btn.pri:hover{background:var(--green-700)}

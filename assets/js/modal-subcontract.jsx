@@ -164,7 +164,7 @@ const SubcontractModal = ({ open, onClose, contract, data }) => {
         folderId = category?.id || null;
       }
     } catch (e) { /* 폴더를 못 찾으면 전체 Drive 에서 고름 */ }
-    return window.pickFromDrive({ folderId, title });
+    return window.pickFromDrive({ folderId, title, contractNo: contract.no });
   };
   const importItems = async (mode) => {
     setImporting(mode);
