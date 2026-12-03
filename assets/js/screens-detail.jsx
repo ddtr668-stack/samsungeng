@@ -223,8 +223,15 @@ const InlineField = ({
 const KpiCard = ({
   field, label, dotColor, value, valColor, sub, readOnly,
   inlineField, inlineValue, setInlineValue, onEdit, onSave, onCancel, saving,
-  extraAction, // { label, icon, onClick, title } · 편집 버튼 옆에 추가 액션 버튼
+  extraAction, // { label, icon, onClick, title, variant } · 편집 버튼 옆에 추가 액션 버튼
+              // variant: 'done'(✓ 지급완료·연초록 채움) · 'unpaid'(미지급·회색 테두리) · 'paying'(지급중·황동색 테두리) · 없음(초록 채움)
+  valueAside, // 금액 오른쪽에 붙는 작은 배지 (예: 설치비 도급업체명)
 }) => {
+  const XA = {
+    done:   { bg:'var(--pos-soft, #E6F3EC)', fg:'var(--pos, #22A96A)', bd:'#C7E5D0' },
+    unpaid: { bg:'#fff', fg:'var(--ink-3, #6B7069)', bd:'var(--green-600, #2E6446)' },
+    paying: { bg:'#fff', fg:'var(--bronze-600, #A2762E)', bd:'var(--bronze-600, #A2762E)' },
+  }[extraAction && extraAction.variant] || { bg:'var(--pos, #22A96A)', fg:'#fff', bd:'var(--pos, #22A96A)' };
   // readOnly거나 field가 없으면 절대 편집 모드 진입 금지 (undefined===undefined 방지)
   const editing = !readOnly && !!field && inlineField === field;
   return (
@@ -252,8 +259,15 @@ const KpiCard = ({
         </div>
       ) : (
         <>
-          <div className="val tnum" style={{fontSize:18,color:valColor||'var(--ink-1)',marginTop:6,lineHeight:1.15}}>
-            {fmtKRW(value)}<span className="unit" style={{color:valColor||'var(--ink-3)'}}>원</span>
+          <div style={{display:'flex',alignItems:'center',gap:8,marginTop:6,minWidth:0}}>
+            <div className="val tnum" style={{fontSize:18,color:valColor||'var(--ink-1)',marginTop:0,lineHeight:1.15,whiteSpace:'nowrap',flex:'none'}}>
+              {fmtKRW(value)}<span className="unit" style={{color:valColor||'var(--ink-3)'}}>원</span>
+            </div>
+            {valueAside && (
+              <span title={typeof valueAside === 'string' ? valueAside : undefined} style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:11,fontWeight:600,color:'var(--ink-2)',background:'var(--bg, #F5F4EE)',border:'1px solid var(--line)',borderRadius:5,padding:'1px 7px',lineHeight:'16px'}}>
+                {valueAside}
+              </span>
+            )}
           </div>
           <div style={{fontSize:10.5,color:'var(--ink-3)',marginTop:5,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{sub}</div>
           <div className="no-print" style={{position:'absolute',top:8,right:8,display:'flex',gap:4,alignItems:'center'}}>
@@ -278,9 +292,9 @@ const KpiCard = ({
               style={{
                 height:22,
                 padding:'2px 8px',fontSize:10,fontWeight:700,
-                border:'1px solid var(--pos, #22A96A)', borderRadius:5,
-                background: extraAction.variant === 'done' ? 'var(--pos-soft, #E6F3EC)' : 'var(--pos, #22A96A)',
-                color: extraAction.variant === 'done' ? 'var(--pos, #22A96A)' : '#fff',
+                border:'1px solid ' + XA.bd, borderRadius:5,
+                background: XA.bg,
+                color: XA.fg,
                 cursor: extraAction.disabled ? 'wait' : 'pointer',
                 display:'inline-flex', alignItems:'center', gap:3,
               }}>
@@ -874,7 +888,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
           value={c.productCost}
           sub={c.productCost > 0
             ? (productPay
-                ? (productPaidDone ? '지급완료' : `지급 ${fmtKRW(productPay.paid)} · 잔액 ${fmtKRW(productRemain)}`)
+                ? (productPaidDone ? '지급완료' : <>지급 {fmtKRW(productPay.paid)} · <b style={{color:'var(--danger)',fontWeight:800}}>잔액 {fmtKRW(productRemain)}</b></>)
                 : `총액 대비 ${fmtPct(c.totalAmount>0 ? c.productCost/c.totalAmount : 0)}`)
             : (c.productCostNote ? `📎 ${c.productCostNote}` : '미입력')}
           inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
@@ -884,18 +898,18 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
             title: '지급완료 처리됨 · 누르면 지급완료 처리를 취소합니다',
             onClick: undoProductPaid,
           } : {
-            label: '지급완료', disabled: saving,
-            title: '제품대 남은 금액을 지급완료로 처리 (다른 경로로 지급한 경우 · 지출품의서 누계에도 반영)',
+            label: productPay.paid > 0 ? '지급중' : '미지급', variant: productPay.paid > 0 ? 'paying' : 'unpaid', disabled: saving,
+            title: '누르면 제품대 남은 금액을 지급완료로 처리 (다른 경로로 지급한 경우 · 지출품의서 누계에도 반영)',
             onClick: markProductPaid,
           }) : null}
         />
         <KpiCard
           field="subcontractAmount" label="설치비 (도급비)" dotColor="#8f6d3a"
           value={c.subcontractAmount}
-          sub={[
-            c.subcontractor ? `→ ${c.subcontractor}` : '직시공',
-            c.subcontractAmount > 0 && (subPaidDone ? '지급완료' : `지급 ${fmtKRW(c.subcontractPaid || 0)} · 잔액 ${fmtKRW(subRemain)}`),
-          ].filter(Boolean).join(' · ')}
+          valueAside={c.subcontractor || '직시공'}
+          sub={c.subcontractAmount > 0
+            ? (subPaidDone ? '지급완료' : <>지급 {fmtKRW(c.subcontractPaid || 0)} · <b style={{color:'var(--danger)',fontWeight:800}}>잔액 {fmtKRW(subRemain)}</b></>)
+            : '미입력'}
           inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
           onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
           extraAction={c.subcontractAmount > 0 && (typeof canEdit !== 'function' || canEdit()) ? (subPaidDone ? {
@@ -903,8 +917,8 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
             title: '지급완료 처리됨 · 누르면 지급액을 다시 입력할 수 있습니다',
             onClick: undoSubcontractPaid,
           } : {
-            label: '지급완료', disabled: saving,
-            title: '도급비 전액을 지급완료로 처리 (지출·기성 관리에 정산완료로 표시)',
+            label: (c.subcontractPaid || 0) > 0 ? '지급중' : '미지급', variant: (c.subcontractPaid || 0) > 0 ? 'paying' : 'unpaid', disabled: saving,
+            title: '누르면 도급비 전액을 지급완료로 처리 (지출·기성 관리에 정산완료로 표시)',
             onClick: markSubcontractPaid,
           }) : null}
         />
