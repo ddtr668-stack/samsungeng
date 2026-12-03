@@ -52,13 +52,22 @@ const _loadCompany = () => {
   catch { return EXPENSE_COMPANY_OPTIONS[0]; }
 };
 
+// 영업담당 · 한 번 저장하면 [수정]을 누르기 전까지 고정 (앱 사용자별로 브라우저에 기억) — v3.49
+const EXPENSE_MANAGER_KEY = 'hb.expenseManager';
+const _managerKey = () => {
+  try { const u = typeof getAuthUser === 'function' ? getAuthUser() : null; return u && u.id ? EXPENSE_MANAGER_KEY + '.' + u.id : EXPENSE_MANAGER_KEY; }
+  catch { return EXPENSE_MANAGER_KEY; }
+};
+const _loadManager = () => { try { return localStorage.getItem(_managerKey()) || ''; } catch { return ''; } };
+const _storeManager = (v) => { try { v ? localStorage.setItem(_managerKey(), v) : localStorage.removeItem(_managerKey()); } catch {} };
+
 // 저장된(취소 안 된) 회차 중 가장 큰 번호 + 1
 const nextRoundNo = (hist) => (hist || []).filter(h => h.status !== 'cancelled').reduce((m, h) => Math.max(m, Number(h.roundNo) || 0), 0) + 1;
 
 const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
   // ─── 상태 ───
   const [form, setForm] = useState({
-    manager: '',
+    manager: _loadManager(),
     docDate: new Date().toISOString().slice(0, 10),
     paymentCount: '1',
     prevProgress: 0,
@@ -161,14 +170,36 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
   // v3.17 · 펼친 항목(한 번에 하나) · 지난 회차 정정 이력(기성정정이력 시트)
   const [openCat, setOpenCat] = useState('install');
   const [corrections, setCorrections] = useState([]);
+  // 영업담당 고정 — 저장된 값이 있으면 잠김, [수정]을 눌러야 바꿀 수 있음
+  const [managerLocked, setManagerLocked] = useState(() => !!_loadManager());
+  const managerInputRef = useRef(null);
+  const saveManager = () => {
+    const v = String(form.manager || '').trim();
+    _storeManager(v);
+    setForm(f => ({ ...f, manager: v }));
+    setManagerLocked(!!v);
+    toast?.(v ? `영업담당 '${v}' 저장 — [수정]을 누르기 전까지 고정됩니다` : '영업담당 저장값을 지웠습니다', 'success');
+  };
+  const editManager = () => {
+    setManagerLocked(false);
+    setTimeout(() => { try { managerInputRef.current?.focus(); managerInputRef.current?.select(); } catch {} }, 0);
+  };
+  const cancelManagerEdit = () => {
+    const saved = _loadManager();
+    setForm(f => ({ ...f, manager: saved }));
+    setManagerLocked(!!saved);
+  };
 
   // ─── 계약 변경 시 기본값 세팅 ───
   useEffect(() => {
     if (!open || !contract) return;
     const subMatch = window.matchSubcontractor?.(data, contract.subcontractor);
     setInstallVendorName(subMatch ? subMatch.name : (contract.subcontractor || ''));
+    const savedManager = _loadManager();
+    if (savedManager) setManagerLocked(true);
     setForm(f => ({
       ...f,
+      ...(savedManager ? { manager: savedManager } : {}),
       docDate: new Date().toISOString().slice(0, 10),
       prevProgress: contract.subcontractPaid || 0,
       requestAmount: contract.subcontractBalance || 0,
@@ -685,7 +716,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
         folderId = category?.id || null;
       }
     } catch (e) { /* 폴더 탐색 실패 시 전체 Drive 검색으로 폴백 */ }
-    return pickFromDrive({ folderId, title });
+    return pickFromDrive({ folderId, title, contractNo: contract.no });
   };
 
   // PC(로컬)에서 불러온 파일을 이 계약의 Drive 카테고리 폴더에 조용히 자동 저장한다.
@@ -936,6 +967,11 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
         }
         payload.returnHistory = true;
         const res = await apiClient.saveExpense(payload);
+        // 처음 쓴 영업담당은 지출품의서를 저장할 때 함께 기억 → 다음부터 고정
+        if (!managerLocked && String(form.manager || '').trim() && !_loadManager()) {
+          _storeManager(String(form.manager).trim());
+          setManagerLocked(true);
+        }
         const syncedFields = res?.contractSync?.updated || [];
         // 서버가 같이 반영한 총액 (예전 서버는 budgetFields 가 없음 → 따로 저장)
         let budgetLabels = [];
@@ -1625,7 +1661,21 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
             </div>
             <div className="xp-prop">
               <label htmlFor="xp-mgr">영업담당</label>
-              <input id="xp-mgr" value={form.manager} onChange={e => setForm({...form, manager: e.target.value})} placeholder="예: 이상규 이사"/>
+              <div className="xp-mgr">
+                <input id="xp-mgr" ref={managerInputRef} value={form.manager}
+                  readOnly={managerLocked}
+                  className={managerLocked ? 'locked' : ''}
+                  title={managerLocked ? '저장된 영업담당 — 바꾸려면 [수정]' : ''}
+                  onChange={e => setForm({...form, manager: e.target.value})}
+                  onKeyDown={e => { if (!managerLocked && e.key === 'Enter') { e.preventDefault(); saveManager(); } }}
+                  placeholder="예: 이상규 이사"/>
+                {managerLocked ? (
+                  <button type="button" className="xp-mgr-btn" onClick={editManager}>수정</button>
+                ) : (<>
+                  <button type="button" className="xp-mgr-btn pri" onClick={saveManager}>저장</button>
+                  {_loadManager() && <button type="button" className="xp-mgr-btn" onClick={cancelManagerEdit}>취소</button>}
+                </>)}
+              </div>
             </div>
             <div className="xp-prop">
               <label htmlFor="xp-co">출력 회사명</label>

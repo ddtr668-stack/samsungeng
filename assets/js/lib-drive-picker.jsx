@@ -349,10 +349,19 @@ function watchPickerZIndex() {
 async function pickFromDrive(opts) {
   const options = opts || {};
   await loadGoogleApis();
-  const token = await requestAccessToken();
+  let token = await requestAccessToken();
+
+  // (v3.49) 계약 폴더 안에서 고를 때는 자체 선택창 — 새로고침 · 이름 바꾸기 · 삭제 · 올리기 가능
+  // ([🌐 전체 Drive에서 찾기]를 누르면 아래 예전 구글 선택창을 Drive 전체로 연다)
+  let fileId = null;
+  if (options.folderId && typeof window.openDriveFolderPicker === 'function' && !options.googlePicker) {
+    const r = await window.openDriveFolderPicker({ folderId: options.folderId, title: options.title, contractNo: options.contractNo });
+    if (r && r.fallback === 'google') { options.folderId = null; token = await requestAccessToken(); }
+    else fileId = r;
+  }
 
   // Picker UI 표시
-  const fileId = await new Promise((resolve, reject) => {
+  if (!fileId) fileId = await new Promise((resolve, reject) => {
     // folderId 가 있으면 DocsView 로 해당 폴더 안에서만 탐색(스코프)하고,
     // 없으면 기존처럼 전체 Drive에서 스프레드시트 검색 뷰를 사용한다.
     const view = options.folderId
@@ -408,9 +417,8 @@ async function pickFromDrive(opts) {
     filename = fileId.name;
   }
 
-  const res = await fetch(downloadUrl, {
-    headers: { Authorization: 'Bearer ' + token },
-  });
+  // 선택창에 오래 머물러 토큰이 만료됐어도 다시 로그인해서 받음
+  const res = await driveFetch(downloadUrl);
   if (!res.ok) throw new Error('파일 다운로드 실패 (' + res.status + ')');
   const blob = await res.blob();
   return { blob, filename, url: fileId.url || `https://drive.google.com/file/d/${fileId.id}/view` };
