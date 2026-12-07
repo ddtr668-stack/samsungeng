@@ -94,6 +94,12 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
   const [installItems, setInstallItems] = useState([]);
   const [productItems, setProductItems] = useState([]);
   const [productSummary, setProductSummary] = useState(null);
+  // 예전에 합계 행(" 합  계 ")까지 품목으로 저장된 내역을 열면 그 줄을 빼고 재료비 합계를 다시 계산 (v3.51)
+  // 저장된 회차·계약 내역·엑셀 가져오기 등 어디서 들어와도 여기서 한 번에 정리됨
+  useEffect(() => {
+    const fix = typeof window.cleanProductRows === 'function' ? window.cleanProductRows(productItems, productSummary) : null;
+    if (fix) { setProductItems(fix.items); setProductSummary(fix.summary); }
+  }, [productItems]);
   const [productFilename, setProductFilename] = useState('');
   const [installFilename, setInstallFilename] = useState('');
   const [productFileUrl, setProductFileUrl] = useState('');   // 마지막으로 가져오거나(Drive)/올린(PC 자동저장) 파일의 열람 링크
