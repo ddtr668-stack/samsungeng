@@ -377,6 +377,11 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
   const [noteEditing, setNoteEditing] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSaving, setNoteSaving] = useState(false);
+  // 계약 취소 (v3.50) — 행을 지우지 않고 진행상태만 '취소'
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelDate, setCancelDate] = useState('');
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   // 계약 바뀌면 로컬 상태 리셋
   useEffect(() => {
@@ -389,6 +394,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     setPaymentModalOpen(false);
     setNoteEditing(false);
     setNoteDraft('');
+    setCancelOpen(false);
   }, [contractNo]);
 
   // ─── 제품대 지급 현황 (지급완료 버튼용 · 훅은 early return 앞에) ───
@@ -551,6 +557,48 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
 
   // ─── 출력 (인쇄) ───
   const handlePrint = () => window.print();
+
+  // ─── 계약 취소 · 취소 해제 (v3.50) ───
+  const isCancelled = c.status === '취소';
+  const cancelInfo = baseContract.cancelInfo || null;
+  const canCancel = typeof canEdit !== 'function' || canEdit();
+  const canRestore = typeof isAdmin === 'function' && isAdmin();
+  const openCancel = () => {
+    if (checksDirty) { toast?.('저장하지 않은 공사 진행 변경이 있습니다. 먼저 저장하거나 취소해 주세요.', 'error'); return; }
+    setCancelReason(''); setCancelDate(todayStr); setCancelOpen(true);
+  };
+  const closeCancel = () => { if (!cancelBusy) setCancelOpen(false); };
+  const cancelLinked = [
+    c.paidAmount > 0 && `수금 ${fmtKRW(c.paidAmount)}원`,
+    c.subcontractPaid > 0 && `설치비 지급 ${fmtKRW(c.subcontractPaid)}원`,
+    productPay && productPay.paid > 0 && `제품대 지급 ${fmtKRW(productPay.paid)}원`,
+    c.taxInvoiceIssued > 0 && `세금계산서 발행 ${fmtKRW(c.taxInvoiceIssued)}원`,
+  ].filter(Boolean);
+  const submitCancel = async () => {
+    const reason = cancelReason.trim();
+    if (!reason) { toast?.('취소 사유를 입력해 주세요', 'error'); return; }
+    setCancelBusy(true);
+    try {
+      await apiClient.cancelContract(baseContract.no, { reason, date: cancelDate || todayStr });
+      toast?.('계약을 취소했습니다. 목록·합계에서 빠지고 진행 상태 \'취소\' 에서 볼 수 있습니다.', 'success');
+      setCancelOpen(false);
+      onUpdated?.();
+    } catch (e) {
+      const msg = e.message || String(e);
+      toast?.(/알 수 없는 라우트|UNKNOWN_ROUTE/.test(msg) ? '서버(Apps Script)가 아직 예전 버전입니다. DashboardApi.gs·Auth.gs 교체 후 새 버전 배포가 필요합니다.' : '취소 실패: ' + msg, 'error');
+    } finally { setCancelBusy(false); }
+  };
+  const restoreCancel = async () => {
+    if (!window.confirm(`계약 ${contractCode(c)} 의 취소를 해제할까요?\n\n다시 목록·합계·대시보드·미수금에 포함됩니다.`)) return;
+    setCancelBusy(true);
+    try {
+      const r = await apiClient.restoreContract(baseContract.no);
+      toast?.(`취소를 해제했습니다 (진행상태: ${r.contract?.status || '미진행'})`, 'success');
+      onUpdated?.();
+    } catch (e) {
+      toast?.('취소 해제 실패: ' + (e.message || e), 'error');
+    } finally { setCancelBusy(false); }
+  };
 
   // 거래처 매핑 (사업자등록번호 등)
   const clientInfo = (data.clients || []).find(cl => cl.name === c.client) || {};
@@ -827,6 +875,16 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
                   <Icon name="file" size={14}/>도급계약서
                 </button>
               )}
+              {!isCancelled && canCancel && (
+                <button className="btn-ghost btn-cancel-contract" onClick={openCancel} title="계약을 취소 처리 (기록은 지우지 않고 목록·합계에서만 빠짐)">
+                  <Icon name="xCircle" size={14}/>계약 취소
+                </button>
+              )}
+              {isCancelled && canRestore && (
+                <button className="btn-ghost" onClick={restoreCancel} disabled={cancelBusy} title="취소를 되돌려 다시 진행 계약으로 (관리자)">
+                  <Icon name="undo" size={14}/>{cancelBusy ? '해제 중…' : '취소 해제'}
+                </button>
+              )}
               {/* 직시공(도급업체 없음)도 제품대·기타비용 품의가 필요하므로 항상 표시 */}
               {onOpenExpense && (
                 <button className="btn-primary" onClick={() => onOpenExpense(c)}>
@@ -846,6 +904,23 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
           )}
         </div>
       </div>
+
+      {isCancelled && (
+        <div className="cancel-banner">
+          <StatusPill status="취소"/>
+          <div className="cb-main">
+            <div className="cb-title">취소된 계약입니다{cancelInfo && cancelInfo.date ? ` · ${cancelInfo.date}` : ''}</div>
+            <div>
+              {cancelInfo && cancelInfo.reason ? <>사유 · <b>{cancelInfo.reason}</b></> : '사유 기록 없음'}
+              {cancelInfo && cancelInfo.by ? <span style={{color:'var(--ink-3)'}}> · 처리 {cancelInfo.by}{cancelInfo.at ? ` (${cancelInfo.at})` : ''}</span> : null}
+            </div>
+            <div style={{fontSize:12,color:'var(--ink-3)',marginTop:3}}>
+              목록·합계·대시보드·미수금에서 빠져 있습니다. 수금·지출 기록은 그대로 남아 있습니다.
+              {!canRestore && ' 되돌리려면 관리자에게 [취소 해제]를 요청하세요.'}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* KPI · 수입 (상단 4칸, 컴팩트) */}
       <div className="kpis kpi-row kpi-compact" style={{gridTemplateColumns:'repeat(4,1fr)'}}>
@@ -1326,6 +1401,58 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
         onClose={() => setPaymentModalOpen(false)}
         onSaved={() => onUpdated?.()}
       />
+
+      {/* 계약 취소 (v3.50) — 행은 지우지 않고 진행상태만 '취소' */}
+      {cancelOpen && (
+        <Modal
+          open={true}
+          onClose={closeCancel}
+          title="계약 취소"
+          subtitle="기록은 지우지 않고, 목록·합계에서만 빠집니다"
+          footer={
+            <>
+              <button className="btn-ghost" onClick={closeCancel} disabled={cancelBusy}>닫기</button>
+              <button className="btn-danger" onClick={submitCancel} disabled={cancelBusy || !cancelReason.trim()}>
+                <Icon name="xCircle" size={14}/>{cancelBusy ? '처리 중…' : '계약 취소'}
+              </button>
+            </>
+          }
+        >
+          <div className="cancel-form">
+            <div className="cf-target">
+              <b>{contractCode(c)}</b> · {c.client}<br/>
+              {c.projectName || '(프로젝트명 없음)'}<br/>
+              <span style={{color:'var(--ink-3)'}}>계약금 </span><b className="tnum">{fmtKRW(c.totalAmount)}원</b>
+            </div>
+            {cancelLinked.length > 0 && (
+              <div className="cf-warn">
+                <b>이 계약에 기록이 있습니다</b> — {cancelLinked.join(' · ')}<br/>
+                취소해도 이 기록은 지워지지 않고 그대로 남습니다. 환불·지급 정리가 필요하면 따로 처리하세요.
+              </div>
+            )}
+            <div className="cf-row">
+              <label htmlFor="cancel-date">취소일</label>
+              <input id="cancel-date" type="date" value={cancelDate} onChange={e => setCancelDate(e.target.value)} max="2100-12-31"/>
+            </div>
+            <div className="cf-row">
+              <label htmlFor="cancel-reason">취소 사유 <span style={{color:'var(--danger)'}}>*</span></label>
+              <textarea id="cancel-reason" value={cancelReason} autoFocus maxLength={500}
+                onChange={e => setCancelReason(e.target.value)}
+                placeholder="예: 고객 요청으로 공사 취소"/>
+              <div className="cf-chips">
+                {['고객 요청', '타사 계약', '예산 미확보', '공사 보류', '중복 등록'].map(t => (
+                  <button key={t} type="button" onClick={() => setCancelReason(r => !r.trim() ? t : (r.includes(t) ? r : `${t} · ${r.trim()}`))}>{t}</button>
+                ))}
+              </div>
+            </div>
+            <div className="cf-note">
+              · 계약 관리 목록, 총 계약금·미수 잔금·이윤 합계, 대시보드, 미수금 관리에서 빠집니다.<br/>
+              · 진행 상태 필터 <b>'취소'</b> 에서 언제든 다시 볼 수 있습니다.<br/>
+              · 잘못 취소했으면 관리자가 <b>[취소 해제]</b> 로 되돌릴 수 있습니다.
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   );
 };

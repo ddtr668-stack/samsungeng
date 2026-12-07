@@ -38,7 +38,7 @@ const XL_CAT = {
   '조달납품':['E1EBEE','2A4E5C'], '관수':['EDEDE5','6B7069'],
 };
 const XL_CATBAR = { '민수':'8A7A3C', '조달공사':'2E6446', '정부지원사업':'A2762E', '조달납품':'4E7A8A', '관수':'6B7069' };
-const XL_ST = { '완료':['E7F1EB','2F7A55'], '진행중':['E4ECF4','2F5A80'], '미진행':['EDEDE5','6B7069'] };
+const XL_ST = { '완료':['E7F1EB','2F7A55'], '진행중':['E4ECF4','2F5A80'], '미진행':['EDEDE5','6B7069'], '취소':['E4E4E0','5A5D58'] };
 
 const _argb = (hex) => 'FF' + hex;
 const _font = (o = {}) => ({ name: XL_FONT, size: o.size || 10, bold: !!o.bold, color: { argb: _argb(o.color || XC.ink1) } });

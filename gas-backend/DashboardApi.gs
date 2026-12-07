@@ -20,7 +20,7 @@
 
 // ─── 배포 버전 확인용 (설정 화면 "연결 테스트"에 표시) ───
 // 이 값이 바뀌지 않으면 Apps Script 에 최신 코드가 반영·재배포되지 않은 것입니다.
-var BUILD_VERSION_ = '2026-12-01-01 (거래처 저장 오류 수정)';
+var BUILD_VERSION_ = '2026-12-07-01 (계약 취소)';
 
 // ─── DB 컬럼 매핑 (계약관리_v1.3 시트 기준) ───
 var COL_MAP_ = {
@@ -99,6 +99,7 @@ function handleRequest_(e, method) {
       case 'contract':      return apiGetContract_(params.no || payload.no, user);
       case 'update':        return apiUpdateContract_(payload);
       case 'create':        return apiCreateContract_(payload, user);
+      case 'cancelContract': return apiCancelContract_(payload, user);   // 계약 취소 · 취소 해제 (2026-12-07)
       case 'clients':       return apiListClients_();
       case 'saveClient':    return apiSaveClient_(payload);
       case 'subcontractors':return jsonOut_({ ok: true, subcontractors: readSubcontractors_() });
@@ -141,7 +142,9 @@ function handleRequest_(e, method) {
 // ============================================================
 
 function apiBootstrap_(user) {
-  var contracts = applyCheckDates_(SG_applyManagers_(readContracts_(), user));
+  var contracts = applyCancelInfo_(applyCheckDates_(SG_applyManagers_(readContracts_(), user)));
+  // 취소된 계약은 목록(contracts)에는 남기고 합계·통계에서는 뺌
+  var active = contracts.filter(function (c) { return c.status !== CANCEL_STATUS_; });
   var clients = readClients_();
   var subcontractors = readSubcontractors_();
   var expenseHistory = readExpenseHistory_();
@@ -158,16 +161,17 @@ function apiBootstrap_(user) {
       ceo: '정한별',
       industry: '냉난방·설비공사',
       generatedAt: new Date().toISOString(),
-      totalContracts: contracts.length
+      totalContracts: active.length,
+      cancelledContracts: contracts.length - active.length
     },
-    summary: computeSummary_(contracts),
+    summary: computeSummary_(active),
     contracts: contracts,
     clients: clients,
     subcontractors: subcontractors,
-    clientStats: aggregateClients_(contracts),
-    categoryStats: aggregateCategory_(contracts),
-    monthlyStats: aggregateMonthly_(contracts),
-    topBalance: topBalance_(contracts, 10),
+    clientStats: aggregateClients_(active),
+    categoryStats: aggregateCategory_(active),
+    monthlyStats: aggregateMonthly_(active),
+    topBalance: topBalance_(active, 10),
     expenseHistory: expenseHistory,
     user: user ? SG_publicUser_(user) : null
   });
@@ -178,14 +182,14 @@ function apiBootstrap_(user) {
 // ============================================================
 
 function apiListContracts_(user) {
-  var contracts = SG_applyManagers_(readContracts_(), user);
+  var contracts = applyCancelInfo_(SG_applyManagers_(readContracts_(), user));
   return jsonOut_({ ok: true, contracts: contracts });
 }
 
 function apiGetContract_(no, user) {
   no = Number(no);
   if (!no) return errorOut_('계약 번호가 필요합니다.', 'BAD_PARAM');
-  var contracts = applyCheckDates_(SG_applyManagers_(readContracts_(), user));
+  var contracts = applyCancelInfo_(applyCheckDates_(SG_applyManagers_(readContracts_(), user)));
   var found = null;
   for (var i = 0; i < contracts.length; i++) {
     if (Number(contracts[i].no) === no) { found = contracts[i]; break; }
@@ -404,8 +408,11 @@ function applyContractPatch_(no, patch, categoryLabel, preFound) {
   var changesForLog = [];
   var updated = [];
   var writes = {};   // { 열번호: 값 } — 읽기와 섞지 않고 마지막에 한꺼번에 씀
+  var isCancelledRow = isCancelledRow_(rowVals);
   Object.keys(patch).forEach(function(field) {
     if (!EDITABLE_FIELDS_[field] || !COL_MAP_[field]) return;
+    // 취소된 계약의 진행상태는 [계약 취소]/[취소 해제] 로만 바뀜 (일반 저장이 '미진행' 등으로 덮어쓰지 않도록)
+    if (field === 'status' && (isCancelledRow || String(patch[field]).replace(/\s+/g, '') === CANCEL_STATUS_)) return;
     var col = COL_MAP_[field];
     var value = patch[field];
     var beforeStr = fmt(rowVals[col - 1]);
@@ -908,6 +915,123 @@ function findContractByUid_(sheet, uid) {
   return null;
 }
 
+// ============================================================
+// 계약 취소 · 취소 해제 (2026-12-07)
+//  - 계약 행은 지우지 않음: 지우면 NO 가 당겨져 지출품의서·수금·내역서 기록이 다른 계약에 붙음 (9월 사고)
+//  - 진행상태(V열)를 '취소' 로 바꾸고, 취소일·사유·처리자는 "계약취소" 시트에 남김
+//  - 취소 해제: V열을 취소 전 값으로 되돌림 (체크가 있으면 체크 기준으로 다시 계산) — 관리자만
+//  - 화면: 기본 목록·합계·대시보드·미수금에서 빠지고, 진행 상태 필터 '취소' 로만 보임
+// "계약취소" 시트: 계약번호(고유ID) · 취소일 · 사유 · 처리자 · 처리일시 · 이전상태 · 해제자 · 해제일시
+// ============================================================
+var CANCEL_STATUS_ = '취소';
+var CANCEL_SHEET_ = '계약취소';
+var CANCEL_HEAD_ = ['계약번호', '취소일', '사유', '처리자', '처리일시', '이전상태', '해제자', '해제일시'];
+
+function isCancelledRow_(row) {
+  return String(row[COL_MAP_.status - 1] == null ? '' : row[COL_MAP_.status - 1]).replace(/\s+/g, '') === CANCEL_STATUS_;
+}
+
+function getCancelSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(CANCEL_SHEET_);
+  if (!sh) {
+    sh = ss.insertSheet(CANCEL_SHEET_);
+    sh.getRange(1, 1, 1, CANCEL_HEAD_.length).setValues([CANCEL_HEAD_]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// { 계약번호: { date, reason, by, at, prevStatus, row } } — 해제되지 않은 가장 최근 취소 기록
+function readCancelInfo_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CANCEL_SHEET_);
+  var map = {};
+  if (!sh || sh.getLastRow() < 2) return map;
+  var tz = Session.getScriptTimeZone();
+  var fd = function (v, f) { return v instanceof Date && !isNaN(v.getTime()) ? Utilities.formatDate(v, tz, f) : String(v || ''); };
+  sh.getRange(2, 1, sh.getLastRow() - 1, CANCEL_HEAD_.length).getValues().forEach(function (r, i) {
+    var no = Number(r[0]);
+    if (!no || r[7]) return;   // 해제된 기록은 건너뜀
+    map[no] = { date: fd(r[1], 'yyyy-MM-dd'), reason: String(r[2] || ''), by: String(r[3] || ''),
+                at: fd(r[4], 'yyyy-MM-dd HH:mm'), prevStatus: String(r[5] || ''), row: i + 2 };
+  });
+  return map;
+}
+
+// 취소된 계약에만 cancelInfo 를 붙임 (취소 계약이 없으면 시트를 읽지 않음)
+function applyCancelInfo_(contracts) {
+  if (!contracts.some(function (c) { return c.status === CANCEL_STATUS_; })) return contracts;
+  var map = readCancelInfo_();
+  contracts.forEach(function (c) {
+    if (c.status !== CANCEL_STATUS_) return;
+    var info = map[Number(c.no)];
+    c.cancelInfo = info ? { date: info.date, reason: info.reason, by: info.by, at: info.at } : { date: '', reason: '', by: '', at: '' };
+  });
+  return contracts;
+}
+
+// payload: { no, cancel: true|false, reason, date:'yyyy-MM-dd' }
+function apiCancelContract_(payload, user) {
+  var p = payload || {};
+  var no = Number(p.no);
+  if (!no) return errorOut_('계약 번호가 필요합니다.', 'BAD_PARAM');
+  var cancel = p.cancel !== false;
+  if (!cancel && !(user && user.role === 'admin')) return errorOut_('취소 해제는 관리자만 할 수 있습니다.', 'FORBIDDEN');
+  var reason = String(p.reason || '').trim();
+  if (cancel && !reason) return errorOut_('취소 사유를 입력해 주세요.', 'BAD_PARAM');
+  if (reason.length > 500) reason = reason.substring(0, 500);
+
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return errorOut_('다른 저장이 진행 중입니다. 잠시 후 다시 시도해 주세요.', 'BUSY'); }
+  try {
+    var sheet = getDbSheet_();
+    var found = findContractByUid_(sheet, no);
+    if (!found) return errorOut_('계약 행을 찾지 못했습니다: #' + no, 'NOT_FOUND');
+    var rowVals = found.values.slice();
+    var wasCancelled = isCancelledRow_(rowVals);
+    var tz = Session.getScriptTimeZone();
+    var now = new Date();
+    var who = (user && user.name) || '';
+    var target = '#' + no + ' ' + (rowVals[COL_MAP_.projectName - 1] || '');
+    var csh = getCancelSheet_();
+    var info = readCancelInfo_()[no];
+
+    if (cancel) {
+      if (wasCancelled) return errorOut_('이미 취소된 계약입니다.', 'ALREADY');
+      var prev = deriveStatus_(rowVals);
+      var date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? String(p.date) : Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+      // 이전상태는 시트에 적혀 있던 값(체크 0개인 옛 계약의 '완료' 등)을 그대로 보관
+      var prevCell = String(rowVals[COL_MAP_.status - 1] == null ? '' : rowVals[COL_MAP_.status - 1]);
+      csh.appendRow([no, date, reason, who, now, prevCell || prev, '', '']);
+      rowVals[COL_MAP_.status - 1] = CANCEL_STATUS_;
+      sheet.getRange(found.row, COL_MAP_.status).setValue(CANCEL_STATUS_);
+      logChange_('계약 취소', target, [
+        { field: 'status', label: '진행상태', before: prev, after: CANCEL_STATUS_ },
+        { field: 'cancelReason', label: '취소 사유', before: '', after: date + ' · ' + reason }
+      ]);
+    } else {
+      if (!wasCancelled) return errorOut_('취소된 계약이 아닙니다.', 'NOT_CANCELLED');
+      var back = info && info.prevStatus && String(info.prevStatus).replace(/\s+/g, '') !== CANCEL_STATUS_ ? info.prevStatus : '미진행';
+      rowVals[COL_MAP_.status - 1] = back;
+      var restored = deriveStatus_(rowVals);   // 체크가 있으면 체크 기준
+      rowVals[COL_MAP_.status - 1] = restored;
+      sheet.getRange(found.row, COL_MAP_.status).setValue(restored);
+      if (info && info.row) csh.getRange(info.row, 7, 1, 2).setValues([[who, now]]);
+      logChange_('계약 취소 해제', target, [{ field: 'status', label: '진행상태', before: CANCEL_STATUS_, after: restored }]);
+    }
+
+    var contract = rowToContract_(rowVals);
+    contract.sheetNo = contract.no;
+    contract.no = no;
+    contract.row = found.row;
+    if (cancel) contract.cancelInfo = { date: date, reason: reason, by: who, at: Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm') };
+    else contract.cancelInfo = null;
+    return jsonOut_({ ok: true, contract: contract });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 // ─── 공사 진행 체크 · 진행상태 (2026-11-06) ───
 // 체크 칸에는 체크박스(TRUE) 말고도 예전에 손으로 적은 '완료'·'O'·'✓' 등이 섞여 있음 → 모두 체크로 봄
 function isCheckedVal_(v) {
@@ -922,11 +1046,13 @@ function countChecks_(row) {
 // 진행상태 = 체크박스로 자동: 5개 모두 → 완료 · 1~4개 → 진행중 · 0개 → 시트에 적힌 값(없으면 미진행)
 // (예전: '진행상태' 칸을 손으로 적어야 해서 체크를 다 해도 '미진행'으로 남는 등 어긋났음)
 // 체크가 하나도 없는 옛 계약은 손으로 적은 '완료'를 그대로 둠 — 과거 완료 공사가 미진행으로 바뀌지 않도록
+// '취소'(2026-12-07): 계약 취소 버튼으로만 들어가는 값 — 체크와 상관없이 그대로 유지
 function deriveStatus_(row) {
+  var manual = String(row[COL_MAP_.status - 1] == null ? '' : row[COL_MAP_.status - 1]).replace(/\s+/g, '');
+  if (manual === CANCEL_STATUS_) return CANCEL_STATUS_;
   var done = countChecks_(row);
   if (done >= 5) return '완료';
   if (done > 0) return '진행중';
-  var manual = String(row[COL_MAP_.status - 1] == null ? '' : row[COL_MAP_.status - 1]).replace(/\s+/g, '');
   if (manual === '완료' || manual === '진행중' || manual === '미진행') return manual;
   return '미진행';
 }
