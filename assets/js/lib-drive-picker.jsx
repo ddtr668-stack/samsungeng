@@ -487,6 +487,30 @@ const num = (v) => {
   return isNaN(n) ? 0 : n;
 };
 
+// ─── 합계·소계 행 판별 (v3.51) ───
+// 엑셀 합계 행은 " 합  계 " 처럼 글자 사이에 띄어쓰기가 들어가는 경우가 많음
+// → 공백을 모두 지우고 비교 (예전엔 '합계' 그대로만 찾아서 " 합  계 " 행이 품목으로 들어가 합계가 2배가 됨)
+function isTotalRowName(name) {
+  const n = String(name == null ? '' : name).replace(/\s+/g, '').toLowerCase();
+  if (!n) return false;
+  if (/^(계|합|총|누계|총액|부가세|부가가치세|vat|공급가|공급가액)$/.test(n)) return true;
+  if (/합계|소계|총계/.test(n)) return true;
+  return /^(sub)?total|^sum$|grandtotal/.test(n);
+}
+
+// 제품 품목 목록에서 합계 행을 빼고 요약(재료비·출고가 합계)을 다시 계산
+// 바뀐 것이 없으면 null — 예전에 저장된 내역(합계 행 포함)을 열 때 화면에서 정리하는 용도
+function cleanProductRows(items, summary) {
+  if (!Array.isArray(items) || !items.some(it => it && isTotalRowName(it.name))) return null;
+  const clean = items.filter(it => !(it && isTotalRowName(it.name)));
+  if (!summary) return { items: clean, summary: null };
+  const totalMaterial = clean.reduce((s, r) => s + (num(r.amount) || num(r.qty) * num(r.unitPrice)), 0);
+  const totalList = clean.reduce((s, r) => s + num(r.qty) * num(r.listPrice), 0);
+  const dcRate = clean.length ? clean.reduce((s, r) => s + num(r.dcRate), 0) / clean.length : 0;
+  return { items: clean, summary: { ...summary, totalMaterial, totalList, dcRate,
+    effectiveDc: totalList > 0 ? 1 - (totalMaterial / totalList) : 0 } };
+}
+
 // ─── 설치비 내역서 파서 ───
 // 컬럼: A품목 B규격 C수량 D단위 E단가 F금액 G비고
 // 헤더 1행, 데이터 2행부터, "합계" 행은 자동 제외
@@ -497,8 +521,8 @@ function parseInstallXlsx(sheet2d) {
     if (!row) continue;
     const name = String(row[0] || '').trim();
     if (!name) continue;
-    // "합계" 행 제외
-    if (name.includes('합계') || name.includes('합 계') || name.toLowerCase().includes('total')) continue;
+    // "합계"·"합  계"·"소계" 행 제외
+    if (isTotalRowName(name)) continue;
     // 수량 또는 단가가 없으면 스킵
     const qty = num(row[2]);
     const unitPrice = num(row[4]);
@@ -531,9 +555,11 @@ function parseProductXlsx(sheet2d) {
     if (!row) continue;
     const name = String(row[0] || '').trim();
     if (!name) continue;
-    if (name.includes('합계')) continue;
+    if (isTotalRowName(name)) continue;   // " 합  계 " 등 공백이 들어간 합계 행 포함
     const qty = num(row[3]);
     const unitPrice = num(row[4]); // 재료비 단가 (DC 반영된 실단가)
+    // 수량·단가 없이 금액만 있는 줄 = 합계/소계 줄 (이름이 달라도 제외)
+    if (qty === 0 && unitPrice === 0) continue;
     const amount = num(row[5]) || qty * unitPrice;
     const listPrice = num(row[6]); // 출고가 (정가)
     const dcRate = num(row[7]); // 0.47 등
@@ -625,6 +651,7 @@ Object.assign(window, {
   pickFromDrive, pickFromLocal, pickDriveLink,
   // 파싱
   xlsxToSheets, parseInstallXlsx, parseProductXlsx,
+  isTotalRowName, cleanProductRows,
   loadXlsxLib,
   // ─── SiteFoldersCard 등에서 재사용할 저수준 헬퍼 ───
   loadGoogleApis,
