@@ -397,26 +397,34 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     setCancelOpen(false);
   }, [contractNo]);
 
-  // ─── 제품대 지급 현황 (지급완료 버튼용 · 훅은 early return 앞에) ───
+  // ─── 제품대 · 영업수수료 · 기타경비 지급 현황 (지급완료 버튼용 · 훅은 early return 앞에) ───
+  // 지급액 = 지출품의서 회차(이번 회차 포함분) + 항목별 수기 지급이력(계약내역서 history)
+  // v3.52: 제품대만 있던 것을 영업수수료(commission)·기타경비(etc)까지 같은 방식으로
   const PRODUCT_DONE_NOTE = '지급완료 처리';
-  const [productPay, setProductPay] = useState(null);   // { paid, record, hist, maxRound }
-  const loadProductPay = useCallback(async () => {
-    if (!baseContract?.no || typeof hasApiUrl !== 'function' || !hasApiUrl() || !apiClient.getContractItems) { setProductPay(null); return; }
+  const PAY_KINDS = ['product', 'commission', 'etc'];
+  const [catPay, setCatPay] = useState(null);   // { product|commission|etc: { paid, record, maxRound } }
+  const loadCatPay = useCallback(async () => {
+    if (!baseContract?.no || typeof hasApiUrl !== 'function' || !hasApiUrl() || !apiClient.getContractItems) { setCatPay(null); return; }
     try {
       const [ci, eh] = await Promise.all([apiClient.getContractItems(baseContract.no), apiClient.expenseByContract(baseContract.no)]);
-      const v = (ci.items || {}).product;
-      const record = Array.isArray(v) ? { items: v } : (v || { items: [] });
-      const manual = record.history || [];
       const hist = (eh.history || []).filter(h => h.status !== 'cancelled');
-      const bd = (h) => (window.expenseRoundBreakdown ? window.expenseRoundBreakdown(h).product : 0);
-      const paid = hist.reduce((sum, h) => sum + (bd(h) || 0), 0) + manual.reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
-      const maxRound = Math.max(0, ...hist.map(h => Number(h.roundNo) || 0), ...manual.map(m => Number(m.roundNo) || 0));
-      setProductPay({ paid: Math.round(paid), record, maxRound });
-    } catch (e) { setProductPay(null); }
+      const out = {};
+      PAY_KINDS.forEach(kind => {
+        const v = (ci.items || {})[kind];
+        const record = Array.isArray(v) ? { items: v } : (v || { items: [] });
+        const manual = record.history || [];
+        const bd = (h) => (window.expenseRoundBreakdown ? window.expenseRoundBreakdown(h)[kind] : 0);
+        const paid = hist.reduce((sum, h) => sum + (bd(h) || 0), 0) + manual.reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+        const maxRound = Math.max(0, ...hist.map(h => Number(h.roundNo) || 0), ...manual.map(m => Number(m.roundNo) || 0));
+        out[kind] = { paid: Math.round(paid), record, maxRound };
+      });
+      setCatPay(out);
+    } catch (e) { setCatPay(null); }
   }, [baseContract?.no]);
   // 데이터 새로고침(지출품의서 저장 등) 때도 다시 계산
-  useEffect(() => { loadProductPay(); }, [loadProductPay, data]);
-  useEffect(() => { setProductPay(null); }, [baseContract?.no]);
+  useEffect(() => { loadCatPay(); }, [loadCatPay, data]);
+  useEffect(() => { setCatPay(null); }, [baseContract?.no]);
+  const productPay = catPay ? catPay.product : null;
 
   if (!baseContract) return (
     <>
@@ -508,42 +516,79 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     saveSubcontractPaid(amount, `지급액을 ${fmtKRW(amount)}원으로 변경했습니다`);
   };
 
-  // ─── 제품대 지급완료 (지출품의서 없이 별도로 지급한 경우) ───
-  // 남은 금액을 제품대 '수기 지급이력'(계약내역서 history)에 한 줄로 기록 → 지출품의서 누계·출력물도 100%
-  const productRemain = productPay ? Math.max(0, (c.productCost || 0) - productPay.paid) : null;
-  const productPaidDone = c.productCost > 0 && productPay && productRemain === 0;
-  const saveProductHistory = async (history, okMsg) => {
+  // ─── 제품대 · 영업수수료 · 기타경비 지급완료 (지출품의서 없이 별도로 지급한 경우) ───
+  // 남은 금액을 그 항목의 '수기 지급이력'(계약내역서 history)에 한 줄로 기록 → 지출품의서 누계·출력물도 100%
+  const PAY_META = {
+    product:    { label: '제품대',     budget: c.productCost || 0 },
+    commission: { label: '영업수수료', budget: c.salesCost || 0 },
+    etc:        { label: '기타경비',   budget: c.incidental || 0 },
+  };
+  const payState = (kind) => {
+    const pay = catPay && catPay[kind];
+    const budget = PAY_META[kind].budget;
+    const remain = pay ? Math.max(0, budget - pay.paid) : null;
+    return { pay, budget, remain, done: budget > 0 && !!pay && remain === 0 };
+  };
+  const productRemain = payState('product').remain;
+  const productPaidDone = payState('product').done;
+  const saveCatHistory = async (kind, history, okMsg) => {
+    const pay = catPay && catPay[kind];
+    if (!pay) return;
     setSaving(true);
     try {
-      const rec = { ...productPay.record, items: productPay.record.items || [], history };
-      await apiClient.saveContractItems(baseContract.no, 'product', rec);
+      const rec = { ...pay.record, items: pay.record.items || [], history };
+      await apiClient.saveContractItems(baseContract.no, kind, rec);
       toast?.(okMsg, 'success');
-      await loadProductPay();
+      await loadCatPay();
     } catch (e) {
       toast?.('저장 실패: ' + e.message, 'error');
     } finally { setSaving(false); }
   };
-  const markProductPaid = () => {
-    if (saving || !productPay) return;
-    const msg = `제품대 남은 금액 ${fmtKRW(productRemain)}원을 지급완료로 처리할까요?`
-      + `\n(지급 ${fmtKRW(productPay.paid)}원 → ${fmtKRW(c.productCost)}원 · 제품대 지급이력에 '${PRODUCT_DONE_NOTE}'로 기록)`;
+  const markCatPaid = (kind) => {
+    const { pay, budget, remain } = payState(kind);
+    const label = PAY_META[kind].label;
+    if (saving || !pay) return;
+    const msg = `${label} 남은 금액 ${fmtKRW(remain)}원을 지급완료로 처리할까요?`
+      + `\n(지급 ${fmtKRW(pay.paid)}원 → ${fmtKRW(budget)}원 · ${label} 지급이력에 '${PRODUCT_DONE_NOTE}'로 기록)`;
     if (!window.confirm(msg)) return;
-    const history = [...(productPay.record.history || []), {
-      roundNo: productPay.maxRound + 1, docDate: new Date().toISOString().slice(0, 10),
-      amount: productRemain, note: PRODUCT_DONE_NOTE + ' (별도 지급)',
+    const history = [...(pay.record.history || []), {
+      roundNo: pay.maxRound + 1, docDate: todayStr,
+      amount: remain, note: PRODUCT_DONE_NOTE + ' (별도 지급)',
     }];
-    saveProductHistory(history, '제품대 지급완료 처리했습니다');
+    saveCatHistory(kind, history, `${label} 지급완료 처리했습니다`);
   };
-  const undoProductPaid = () => {
-    if (saving || !productPay) return;
-    const hist = productPay.record.history || [];
+  const undoCatPaid = (kind) => {
+    const { pay } = payState(kind);
+    const label = PAY_META[kind].label;
+    if (saving || !pay) return;
+    const hist = pay.record.history || [];
     const keep = hist.filter(m => !String(m.note || '').startsWith(PRODUCT_DONE_NOTE));
     if (keep.length === hist.length) {
-      toast?.('지출품의서·지급이력으로 전액 지급된 상태입니다. 지급이력은 지출품의서 창의 제품대 항목에서 고칠 수 있습니다.', 'default');
+      toast?.(`지출품의서·지급이력으로 전액 지급된 상태입니다. 지급이력은 지출품의서 창의 ${label} 항목에서 고칠 수 있습니다.`, 'default');
       return;
     }
-    if (!window.confirm('제품대 지급완료 처리를 취소할까요? (지급완료로 기록한 줄만 지워집니다)')) return;
-    saveProductHistory(keep, '제품대 지급완료를 취소했습니다');
+    if (!window.confirm(`${label} 지급완료 처리를 취소할까요? (지급완료로 기록한 줄만 지워집니다)`)) return;
+    saveCatHistory(kind, keep, `${label} 지급완료를 취소했습니다`);
+  };
+  // KPI 카드 아래 문구 · 상태 버튼 (제품대·영업수수료·기타경비 공통)
+  const paySub = (kind, fallback) => {
+    const { pay, remain, done } = payState(kind);
+    if (!pay) return fallback;
+    return done ? '지급완료' : <>지급 {fmtKRW(pay.paid)} · <b style={{color:'var(--danger)',fontWeight:800}}>잔액 {fmtKRW(remain)}</b></>;
+  };
+  const payAction = (kind) => {
+    const { pay, budget, done } = payState(kind);
+    if (!(budget > 0 && pay && (typeof canEdit !== 'function' || canEdit()))) return null;
+    const label = PAY_META[kind].label;
+    return done ? {
+      label: '✓ 지급완료', variant: 'done', disabled: saving,
+      title: '지급완료 처리됨 · 누르면 지급완료 처리를 취소합니다',
+      onClick: () => undoCatPaid(kind),
+    } : {
+      label: pay.paid > 0 ? '지급중' : '미지급', variant: pay.paid > 0 ? 'paying' : 'unpaid', disabled: saving,
+      title: `누르면 ${label} 남은 금액을 지급완료로 처리 (다른 경로로 지급한 경우 · 지출품의서 누계에도 반영)`,
+      onClick: () => markCatPaid(kind),
+    };
   };
 
   // 해당 거래처의 다른 계약
@@ -572,6 +617,8 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     c.paidAmount > 0 && `수금 ${fmtKRW(c.paidAmount)}원`,
     c.subcontractPaid > 0 && `설치비 지급 ${fmtKRW(c.subcontractPaid)}원`,
     productPay && productPay.paid > 0 && `제품대 지급 ${fmtKRW(productPay.paid)}원`,
+    catPay && catPay.commission && catPay.commission.paid > 0 && `영업수수료 지급 ${fmtKRW(catPay.commission.paid)}원`,
+    catPay && catPay.etc && catPay.etc.paid > 0 && `기타경비 지급 ${fmtKRW(catPay.etc.paid)}원`,
     c.taxInvoiceIssued > 0 && `세금계산서 발행 ${fmtKRW(c.taxInvoiceIssued)}원`,
   ].filter(Boolean);
   const submitCancel = async () => {
@@ -962,21 +1009,11 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
           field="productCost" label="제품대 (장비대)" dotColor="#8f6d3a"
           value={c.productCost}
           sub={c.productCost > 0
-            ? (productPay
-                ? (productPaidDone ? '지급완료' : <>지급 {fmtKRW(productPay.paid)} · <b style={{color:'var(--danger)',fontWeight:800}}>잔액 {fmtKRW(productRemain)}</b></>)
-                : `총액 대비 ${fmtPct(c.totalAmount>0 ? c.productCost/c.totalAmount : 0)}`)
+            ? paySub('product', `총액 대비 ${fmtPct(c.totalAmount>0 ? c.productCost/c.totalAmount : 0)}`)
             : (c.productCostNote ? `📎 ${c.productCostNote}` : '미입력')}
           inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
           onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-          extraAction={c.productCost > 0 && productPay && (typeof canEdit !== 'function' || canEdit()) ? (productPaidDone ? {
-            label: '✓ 지급완료', variant: 'done', disabled: saving,
-            title: '지급완료 처리됨 · 누르면 지급완료 처리를 취소합니다',
-            onClick: undoProductPaid,
-          } : {
-            label: productPay.paid > 0 ? '지급중' : '미지급', variant: productPay.paid > 0 ? 'paying' : 'unpaid', disabled: saving,
-            title: '누르면 제품대 남은 금액을 지급완료로 처리 (다른 경로로 지급한 경우 · 지출품의서 누계에도 반영)',
-            onClick: markProductPaid,
-          }) : null}
+          extraAction={payAction('product')}
         />
         <KpiCard
           field="subcontractAmount" label="설치비 (도급비)" dotColor="#8f6d3a"
@@ -1000,16 +1037,18 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
         <KpiCard
           field="salesCost" label="영업 수수료" dotColor="#8f6d3a"
           value={c.salesCost}
-          sub={c.salesCost > 0 ? `계약 대비 ${fmtPct(c.totalAmount>0 ? c.salesCost/c.totalAmount : 0)}` : '없음'}
+          sub={c.salesCost > 0 ? paySub('commission', `계약 대비 ${fmtPct(c.totalAmount>0 ? c.salesCost/c.totalAmount : 0)}`) : '없음'}
           inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
           onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
+          extraAction={payAction('commission')}
         />
         <KpiCard
           field="incidental" label="기타 경비" dotColor="#8f6d3a"
           value={c.incidental}
-          sub={c.incidental > 0 ? '부대비용' : '없음'}
+          sub={c.incidental > 0 ? paySub('etc', '부대비용') : '없음'}
           inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
           onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
+          extraAction={payAction('etc')}
         />
       </div>
 
