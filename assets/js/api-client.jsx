@@ -205,6 +205,18 @@ const api = {
     return r;
   },
   createContract: (contract) => apiFetch('create', { method:'POST', body:{ contract } }),
+  // ─── 계약 취소 · 취소 해제 (v3.50) — 행을 지우지 않고 진행상태만 '취소' ───
+  // 취소: { reason, date:'yyyy-MM-dd' } · 해제는 관리자만
+  async cancelContract(no, { reason, date } = {}) {
+    const r = await apiFetch('cancelContract', { method:'POST', body:{ no, cancel:true, reason, date } });
+    emitContractUpdated(no, r.contract);
+    return r;
+  },
+  async restoreContract(no) {
+    const r = await apiFetch('cancelContract', { method:'POST', body:{ no, cancel:false } });
+    emitContractUpdated(no, r.contract);
+    return r;
+  },
   listClients: () => apiFetch('clients'),
   expenseHistory: () => apiFetch('expenseHistory'),
   generateExpensePdf: (row, payload) => apiFetch('expensePdf', { method:'POST', body:{ row, payload } }),
@@ -278,9 +290,11 @@ function normalizeContractStatus(c) {
   if (!c || !c.checks) return c;
   const done = ['배관','실내기','실외기','시운전','인수인계'].filter(k => c.checks[k]).length;
   const manual = String(c.status || '').replace(/\s+/g, '');
+  c.progress = done / 5;
+  // '취소'는 [계약 취소] 로만 들어가는 값 — 체크와 상관없이 유지 (v3.50)
+  if (manual === '취소') { c.status = '취소'; return c; }
   c.status = done >= 5 ? '완료' : done > 0 ? '진행중'
     : (['완료','진행중','미진행'].includes(manual) ? manual : '미진행');
-  c.progress = done / 5;
   return c;
 }
 

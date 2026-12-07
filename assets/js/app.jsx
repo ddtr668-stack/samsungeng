@@ -276,7 +276,7 @@ const App = () => {
   const managerStats = !adminView ? [] : (() => {
     const m = {};
     userNames.forEach(n => { m[n] = m[n] || 0; });
-    data.contracts.forEach(c => { if (c.manager) m[c.manager] = (m[c.manager] || 0) + 1; });
+    data.contracts.forEach(c => { if (c.manager && !(typeof isCancelledContract === 'function' && isCancelledContract(c))) m[c.manager] = (m[c.manager] || 0) + 1; });
     return Object.keys(m).sort().map(name => ({ name, count: m[name] }));
   })();
   const activeManager = adminView && viewManager !== 'all' && managerStats.some(x => x.name === viewManager) ? viewManager : 'all';

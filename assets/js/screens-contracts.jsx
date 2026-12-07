@@ -12,26 +12,30 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
   const [month, setMonth] = useState('all');
   const [sortKey, setSortKey] = useState('no');
   const [sortDir, setSortDir] = useState('desc');
+  // 취소된 계약(v3.50): 평소 목록·합계에서 빠지고 진행 상태 '취소' 를 고를 때만 보임
+  const cancelledList = data.cancelledContracts || [];
+  const showCancelled = status === '취소';
+  const baseList = showCancelled ? cancelledList : data.contracts;
 
   // Reset search when initialSearch changes
   useEffect(() => { setSearch(initialSearch); }, [initialSearch]);
 
   const years = useMemo(() => {
     const ys = new Set();
-    data.contracts.forEach(c => { if (c.contractDate) ys.add(c.contractDate.substring(0,4)); });
+    baseList.forEach(c => { if (c.contractDate) ys.add(c.contractDate.substring(0,4)); });
     return [...ys].sort();
-  }, [data]);
+  }, [data, showCancelled]);
 
   // 선택된 연도에 실제 데이터가 있는 월만 선택지에 표시
   const monthsInYear = useMemo(() => {
     const ms = new Set();
-    data.contracts.forEach(c => {
+    baseList.forEach(c => {
       if (!c.contractDate) return;
       if (year !== 'all' && !c.contractDate.startsWith(year)) return;
       ms.add(c.contractDate.substring(5,7));
     });
     return [...ms].sort();
-  }, [data, year]);
+  }, [data, year, showCancelled]);
 
   // 연도 변경 시 유효하지 않은 월이면 초기화
   useEffect(() => {
@@ -39,21 +43,28 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
   }, [year, monthsInYear, month]);
 
   // Filter
+  const matchesSearch = (c, q) => {
+    const hay = `${c.sheetNo ?? c.no} ${c.projectName} ${c.client} ${c.category} ${c.subcontractor||''} ${c.manager||''} ${c.managerCode||''}`.toLowerCase();
+    return hay.includes(q);
+  };
   const filtered = useMemo(() => {
-    return data.contracts.filter(c => {
+    return baseList.filter(c => {
       if (category !== 'all' && c.category !== category) return false;
-      if (status !== 'all' && c.status !== status) return false;
+      if (status !== 'all' && !showCancelled && c.status !== status) return false;
       if (manager !== 'all' && c.manager !== manager) return false;
       if (year !== 'all' && (!c.contractDate || !c.contractDate.startsWith(year))) return false;
       if (month !== 'all' && (!c.contractDate || c.contractDate.substring(5,7) !== month)) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        const hay = `${c.sheetNo ?? c.no} ${c.projectName} ${c.client} ${c.category} ${c.subcontractor||''} ${c.manager||''} ${c.managerCode||''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (search && !matchesSearch(c, search.toLowerCase())) return false;
       return true;
     });
   }, [data, search, category, status, year, month, monthsInYear, manager]);
+
+  // 검색어에 걸리는 취소 계약이 숨어 있으면 안내 (예: 취소한 계약을 이름으로 찾을 때)
+  const hiddenCancelHits = useMemo(() => {
+    if (showCancelled || !search) return 0;
+    const q = search.toLowerCase();
+    return cancelledList.filter(c => matchesSearch(c, q)).length;
+  }, [data, search, showCancelled]);
 
   // Sort
   const sorted = useMemo(() => {
@@ -112,9 +123,15 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
       <div className="page-head">
         <div>
           <h1>계약 관리</h1>
-          <div className="page-sub">
-            <b>{filtered.length}건</b> 계약 · 총 계약금 <b>{fmtKRW억(filtered총)}원</b> · 미수 잔금 <b style={{color:'var(--danger)'}}>{fmtKRW억(filtered잔)}원</b> · 이윤 <b style={{color:'var(--pos)'}}>{fmtKRW억(filtered이)}원</b>
-          </div>
+          {showCancelled ? (
+            <div className="page-sub">
+              취소된 계약 <b>{filtered.length}건</b> · 취소 계약금 <b>{fmtKRW억(filtered총)}원</b> <span style={{color:'var(--ink-3)'}}>(합계·대시보드·미수금에서는 빠져 있습니다)</span>
+            </div>
+          ) : (
+            <div className="page-sub">
+              <b>{filtered.length}건</b> 계약 · 총 계약금 <b>{fmtKRW억(filtered총)}원</b> · 미수 잔금 <b style={{color:'var(--danger)'}}>{fmtKRW억(filtered잔)}원</b> · 이윤 <b style={{color:'var(--pos)'}}>{fmtKRW억(filtered이)}원</b>
+            </div>
+          )}
         </div>
         <div className="hstack">
           <ManagerPicker managers={managerOptions} value={viewManager} onChange={onManagerChange}/>
@@ -149,6 +166,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
             <option value="완료">완료</option>
             <option value="진행중">진행중</option>
             <option value="미진행">미진행</option>
+            <option value="취소">취소{cancelledList.length ? ` (${cancelledList.length})` : ''}</option>
           </select>
 
           <select className="filter-select" value={year} onChange={e => setYear(e.target.value)}>
@@ -180,6 +198,13 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
           </div>
         </div>
 
+        {hiddenCancelHits > 0 && (
+          <div className="cancel-hint no-print">
+            <StatusPill status="취소"/>
+            <span>검색어에 맞는 <b>취소된 계약 {hiddenCancelHits}건</b>은 목록에서 숨겨져 있습니다.</span>
+            <button type="button" onClick={() => setStatus('취소')}>취소 계약 보기</button>
+          </div>
+        )}
         <div className="tbl-wrap">
           <table className="tbl contracts-tbl">
             <thead>
@@ -213,11 +238,12 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
               {paged.length === 0 && (
                 <tr><td colSpan="11" className="empty">
                   <Icon name="search" size={32} stroke={1.4}/>
-                  <div>검색 조건에 맞는 계약이 없습니다.</div>
+                  <div>{showCancelled ? '취소된 계약이 없습니다.' : '검색 조건에 맞는 계약이 없습니다.'}</div>
                 </td></tr>
               )}
               {paged.map(c => (
-                <tr key={c.id ?? c.no} className="clickable" onClick={() => onSelectContract(c.id ?? c.no)}>
+                <tr key={c.id ?? c.no} className={'clickable' + (showCancelled ? ' row-cancelled' : '')} onClick={() => onSelectContract(c.id ?? c.no)}
+                    title={showCancelled && c.cancelInfo ? `취소 ${c.cancelInfo.date || ''}${c.cancelInfo.reason ? ' · ' + c.cancelInfo.reason : ''}` : undefined}>
                   <td className="tnum" style={{fontWeight:600,color:'var(--ink-2)',whiteSpace:'nowrap'}} title={`시트 NO ${c.sheetNo ?? c.no}`}>{contractCode(c)}</td>
                   <td className="num tnum">{fmtMonthShort(c.contractDate)}</td>
                   <td><CatTag cat={c.category}/></td>

@@ -169,12 +169,18 @@ const contractCode = (c) => {
 
 // ─── 담당자·기간으로 계약을 걸러 요약·통계를 다시 계산 (대시보드·리포트·각 목록 화면 공통) ───
 // range: { from:'YYYY-MM' | '', to:'YYYY-MM' | '' } — 계약일 기준 기간
+// 취소된 계약(진행상태 '취소', v3.50): 합계·통계·목록에서 빼고 cancelledContracts 로 따로 넘김
+//   (계약 관리 화면의 진행 상태 '취소' 필터에서만 보임 · 계약 상세는 전체 data 를 씀)
+const isCancelledContract = (c) => !!c && String(c.status || '').replace(/\s+/g, '') === '취소';
 const buildDashboardView = (data, manager, range) => {
   const from = (range && range.from) || '';
   const to = (range && range.to) || '';
-  if ((!manager || manager === 'all') && !from && !to) return data;
+  const hasCancelled = Array.isArray(data.contracts) && data.contracts.some(isCancelledContract);
+  if ((!manager || manager === 'all') && !from && !to && !hasCancelled) return data;
+  const cancelledContracts = [];
   const contracts = data.contracts.filter(c => {
     if (manager && manager !== 'all' && c.manager !== manager) return false;
+    if (isCancelledContract(c)) { cancelledContracts.push(c); return false; }
     if (from || to) {
       const ym = (c.contractDate || '').substring(0, 7);
       if (!ym) return false;
@@ -203,6 +209,7 @@ const buildDashboardView = (data, manager, range) => {
   return {
     ...data,
     contracts,
+    cancelledContracts,
     summary,
     categoryStats: Object.values(cat).map(v => ({ ...v, marginRate: v.total ? v.profit / v.total : 0 })).sort((a, b) => b.total - a.total),
     monthlyStats: Object.keys(mon).sort().map(k => mon[k]),
@@ -297,6 +304,7 @@ const Icon = ({ name, size = 16, className = '', stroke = 1.7 }) => {
     reports: <><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-7"/></>,
     settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></>,
     search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></>,
+    undo: <><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></>,
     bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8Z"/><path d="M10 21a2 2 0 0 0 4 0"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>,
     filter: <><path d="M3 6h18M6 12h12M10 18h4"/></>,
@@ -617,6 +625,7 @@ const StatusPill = ({ status }) => {
     '완료': { cls:'done', label:'완료' },
     '진행중': { cls:'prog', label:'진행중' },
     '미진행': { cls:'wait', label:'미진행' },
+    '취소': { cls:'cancel', label:'취소' },
   };
   const m = map[status] || { cls:'wait', label: status || '미입력' };
   return <span className={`pill ${m.cls}`}>{m.label}</span>;
@@ -672,5 +681,5 @@ Object.assign(window, {
   fmtKRW, fmtKRW억, fmtPct, fmtDate, fmtDateShort, fmtMonth, fmtMonthShort,
   Icon, Sidebar, Topbar, usePagination, Pager,
   Amt, StatusPill, CatTag, MiniProgress, CardHead,
-  NAV, contractCode, buildDashboardView, ManagerPicker, downloadCsv,
+  NAV, contractCode, buildDashboardView, isCancelledContract, ManagerPicker, downloadCsv,
 });

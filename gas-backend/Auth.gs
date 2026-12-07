@@ -170,7 +170,8 @@ function SG_clearSessions_(id) {
 // ─── 권한 ───
 // 쓰기 요청 (조회 권한은 불가)
 var SG_WRITE_ROUTES_ = ['update', 'create', 'saveClient', 'saveSubcontractor', 'expensePdf', 'expensePdfHtml',
-  'createPayment', 'updatePayment', 'deletePayment', 'saveExpense', 'cancelExpenseRound', 'saveContractItems'];
+  'createPayment', 'updatePayment', 'deletePayment', 'saveExpense', 'cancelExpenseRound', 'saveContractItems',
+  'cancelContract'];   // 취소 해제는 apiCancelContract_ 안에서 관리자만 허용
 // 관리자 전용
 var SG_ADMIN_ROUTES_ = ['saveAppSettings', 'backupSettings', 'saveBackupSettings', 'backupList',
   'runBackupNow', 'restoreBackup', 'users', 'updateUser', 'deleteUser', 'setManager', 'correctExpenseRound'];
@@ -198,7 +199,7 @@ function SG_canAccessContract_(user, contractNo) {
 function SG_contractNoOf_(route, params, payload) {
   var p = payload || {};
   if (route === 'contract') return params.no || p.no;
-  if (route === 'update') return p.no;
+  if (route === 'update' || route === 'cancelContract') return p.no;
   if (route === 'payments' || route === 'expenseByContract' || route === 'contractItems') return params.contractNo || p.contractNo;
   if (route === 'saveContractItems') return p.contractNo;
   if (route === 'createPayment' || route === 'updatePayment' || route === 'saveExpense' || route === 'cancelExpenseRound' || route === 'correctExpenseRound' || route === 'expensePdfHtml') return p.contractNo;

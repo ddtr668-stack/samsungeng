@@ -188,6 +188,24 @@ main{padding:24px 32px 60px;min-width:0;max-width:1600px}
   letter-spacing:-0.01em;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
 }
 .btn-ghost:hover{background:var(--surface-2);border-color:var(--line-2)}
+/* 계약 취소 (v3.50) */
+.btn-ghost.btn-cancel-contract{color:#9A3B28;border-color:#E3C9C0}
+.btn-ghost.btn-cancel-contract:hover{background:#FBF1EE;border-color:#D7A99B}
+.btn-danger{height:38px;padding:0 16px;border-radius:9px;border:0;background:#A8402B;color:#fff;font-weight:700;font-size:13px;
+  cursor:pointer;display:inline-flex;align-items:center;gap:7px;box-shadow:0 2px 6px rgba(120,40,25,.25)}
+.btn-danger:hover{background:#933522}
+.btn-danger:disabled{opacity:.55;cursor:default}
+.cancel-form .cf-row{margin-bottom:14px}
+.cancel-form label{display:block;font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px}
+.cancel-form input[type=date],.cancel-form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff;font-family:inherit}
+.cancel-form textarea{min-height:76px;resize:vertical}
+.cancel-form .cf-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.cancel-form .cf-chips button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--ink-2);cursor:pointer}
+.cancel-form .cf-chips button:hover{border-color:var(--line-2);background:var(--surface-2)}
+.cancel-form .cf-target{background:var(--surface-2);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px;line-height:1.55}
+.cancel-form .cf-warn{background:#FFF6E8;border:1px solid #F0D9B0;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#7A5418;margin-bottom:14px;line-height:1.6}
+.cancel-form .cf-note{font-size:12px;color:var(--ink-3);line-height:1.6}
+
 
 /* Header */
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px}
@@ -293,6 +311,20 @@ main{padding:24px 32px 60px;min-width:0;max-width:1600px}
 .pill.done{background:var(--pos-soft);color:var(--pos)}
 .pill.prog{background:var(--info-soft);color:var(--info)}
 .pill.wait{background:#EDEDE5;color:var(--ink-3)}
+/* 계약 취소 (v3.50) — 미진행(회색)과 구분되게 짙은 회색 + × 표시 */
+.pill.cancel{background:#E4E4E0;color:#5A5D58}
+.pill.cancel::before{content:"×";width:auto;height:auto;border-radius:0;background:none;font-weight:800;font-size:11px;line-height:1}
+.tbl tr.row-cancelled td{color:var(--ink-3)}
+.tbl tr.row-cancelled .amt{text-decoration:line-through;text-decoration-color:rgba(0,0,0,.35);color:var(--ink-3)}
+.tbl tr.row-cancelled .p-name{color:var(--ink-3)}
+.cancel-banner{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;background:#F1F0EC;border:1px solid #D9D7D0;border-left:4px solid #6B6E68;
+  border-radius:10px;padding:12px 16px;margin:0 0 16px;font-size:13px;color:var(--ink-2)}
+.cancel-banner b{color:var(--ink-1)}
+.cancel-banner .cb-main{flex:1 1 320px;min-width:0}
+.cancel-banner .cb-title{font-weight:800;color:#3F423D;margin-bottom:3px}
+.cancel-hint{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#F4F3EF;font-size:12.5px;color:var(--ink-2)}
+.cancel-hint button{border:0;background:none;color:var(--green-800);font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .pill.danger{background:var(--danger-soft);color:var(--danger)}
 .pill.bronze{background:var(--bronze-50);color:var(--bronze-800)}
