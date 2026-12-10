@@ -95,10 +95,11 @@ const ScreenDashboard = ({ data: allData, onNav, onSelectContract, viewManager, 
   };
   const newThisMonth = monthCount(0);
   const newLastMonth = monthCount(-1);
-  const receivableCount = data.contracts.filter(c => c.balance > 0).length;
+  const receivableCount = data.contracts.filter(isReceivableContract).length;   // 미진행·취소 제외 (v3.52)
   const cats = data.categoryStats;
   const monthly = data.monthlyStats;
-  const topBal = data.topBalance.slice(0, 5);
+  // 미수금 TOP: 서버 topBalance 에는 미진행이 섞여 있어 화면에서 다시 거름 (v3.52)
+  const topBal = data.contracts.filter(isReceivableContract).sort((a, b) => b.balance - a.balance).slice(0, 5);
 
   // ─── 인쇄: 대시보드 화면 그대로 (v3.33) ───
   // 대시보드가 열려 있는 동안 body 에 print-dash → [인쇄] 버튼이든 Ctrl+P 든 같은 양식 (app.css 참고)

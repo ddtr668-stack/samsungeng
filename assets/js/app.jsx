@@ -285,7 +285,7 @@ const App = () => {
 
   const counts = {
     total: viewData.contracts.length,
-    receivable: viewData.contracts.filter(c => c.balance > 0).length,
+    receivable: viewData.contracts.filter(isReceivableContract).length,   // 미진행·취소 제외 (v3.52)
     clients: viewData.clientStats.length,
   };
 

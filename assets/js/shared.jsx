@@ -172,6 +172,10 @@ const contractCode = (c) => {
 // 취소된 계약(진행상태 '취소', v3.50): 합계·통계·목록에서 빼고 cancelledContracts 로 따로 넘김
 //   (계약 관리 화면의 진행 상태 '취소' 필터에서만 보임 · 계약 상세는 전체 data 를 씀)
 const isCancelledContract = (c) => !!c && String(c.status || '').replace(/\s+/g, '') === '취소';
+// 미수금 대상 (v3.52): 잔금이 남아 있고, 취소·미진행이 아닌 계약
+// 미진행 = 공사를 시작하지 않은 계약 → 아직 받을 돈이 생기지 않았으므로 미수금에서 뺌
+const isNotStartedContract = (c) => !!c && String(c.status || '').replace(/\s+/g, '') === '미진행';
+const isReceivableContract = (c) => !!c && (c.balance || 0) > 0 && !isCancelledContract(c) && !isNotStartedContract(c);
 const buildDashboardView = (data, manager, range) => {
   const from = (range && range.from) || '';
   const to = (range && range.to) || '';
@@ -213,7 +217,7 @@ const buildDashboardView = (data, manager, range) => {
     summary,
     categoryStats: Object.values(cat).map(v => ({ ...v, marginRate: v.total ? v.profit / v.total : 0 })).sort((a, b) => b.total - a.total),
     monthlyStats: Object.keys(mon).sort().map(k => mon[k]),
-    topBalance: contracts.filter(c => c.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, 10),
+    topBalance: contracts.filter(isReceivableContract).sort((a, b) => b.balance - a.balance).slice(0, 10),
     clientStats: (() => {
       const m = {};
       contracts.forEach(c => {
@@ -681,5 +685,5 @@ Object.assign(window, {
   fmtKRW, fmtKRW억, fmtPct, fmtDate, fmtDateShort, fmtMonth, fmtMonthShort,
   Icon, Sidebar, Topbar, usePagination, Pager,
   Amt, StatusPill, CatTag, MiniProgress, CardHead,
-  NAV, contractCode, buildDashboardView, isCancelledContract, ManagerPicker, downloadCsv,
+  NAV, contractCode, buildDashboardView, isCancelledContract, isNotStartedContract, isReceivableContract, ManagerPicker, downloadCsv,
 });

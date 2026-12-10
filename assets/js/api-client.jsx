@@ -124,9 +124,26 @@ async function apiFetch(route, opts = {}) {
     fetchOpts.headers = { 'Content-Type': 'text/plain;charset=utf-8' };
   }
 
-  const res = await fetch(fetchUrl, fetchOpts);
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-  const text = await res.text();
+  // 응답 대기 시간 제한 (opts.timeoutMs) — 서버가 답을 안 주면 버튼이 '처리 중'에 영원히 멈추던 문제 (v3.52)
+  let timer = null, ctrl = null;
+  if (opts.timeoutMs && typeof AbortController === 'function') {
+    ctrl = new AbortController();
+    fetchOpts.signal = ctrl.signal;
+    timer = setTimeout(() => ctrl.abort(), opts.timeoutMs);
+  }
+  let res, text;
+  try {
+    res = await fetch(fetchUrl, fetchOpts);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+    text = await res.text();
+  } catch (e) {
+    if (ctrl && ctrl.signal.aborted) {
+      const err = new Error(`서버 응답이 ${Math.round(opts.timeoutMs / 1000)}초 넘게 없습니다.`);
+      err.code = 'TIMEOUT';
+      throw err;
+    }
+    throw e;
+  } finally { if (timer) clearTimeout(timer); }
   let data;
   try { data = JSON.parse(text); }
   catch (e) { throw new Error('응답이 JSON이 아닙니다. GAS 웹앱이 로그인 페이지로 리다이렉트됐거나 접근 권한이 없습니다.\n원문: ' + text.substring(0,200)); }
@@ -208,12 +225,12 @@ const api = {
   // ─── 계약 취소 · 취소 해제 (v3.50) — 행을 지우지 않고 진행상태만 '취소' ───
   // 취소: { reason, date:'yyyy-MM-dd' } · 해제는 관리자만
   async cancelContract(no, { reason, date } = {}) {
-    const r = await apiFetch('cancelContract', { method:'POST', body:{ no, cancel:true, reason, date } });
+    const r = await apiFetch('cancelContract', { method:'POST', body:{ no, cancel:true, reason, date }, timeoutMs: 60000 });
     emitContractUpdated(no, r.contract);
     return r;
   },
   async restoreContract(no) {
-    const r = await apiFetch('cancelContract', { method:'POST', body:{ no, cancel:false } });
+    const r = await apiFetch('cancelContract', { method:'POST', body:{ no, cancel:false }, timeoutMs: 60000 });
     emitContractUpdated(no, r.contract);
     return r;
   },
