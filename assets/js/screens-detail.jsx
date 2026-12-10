@@ -585,7 +585,21 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
       onUpdated?.();
     } catch (e) {
       const msg = e.message || String(e);
-      toast?.(/알 수 없는 라우트|UNKNOWN_ROUTE/.test(msg) ? '서버(Apps Script)가 아직 예전 버전입니다. DashboardApi.gs·Auth.gs 교체 후 새 버전 배포가 필요합니다.' : '취소 실패: ' + msg, 'error');
+      if (e.code === 'ALREADY') {
+        // 앞선 요청이 이미 처리된 경우 (응답만 늦었던 것) → 성공으로 보고 새로고침
+        toast?.('이미 취소된 계약입니다. 화면을 새로 불러옵니다.', 'success');
+        setCancelOpen(false);
+        onUpdated?.();
+      } else if (e.code === 'TIMEOUT') {
+        // 서버에서는 처리됐을 수 있음 → 모달을 닫고 다시 불러와서 실제 상태를 보여줌 (다시 눌러도 중복 취소는 서버가 막음)
+        toast?.(msg + ' 취소가 저장됐는지 화면을 새로 불러와 확인합니다. 배너가 안 보이면 다시 시도해 주세요.', 'error');
+        setCancelOpen(false);
+        onUpdated?.();
+      } else if (/알 수 없는 라우트|UNKNOWN_ROUTE/.test(msg + ' ' + (e.code || ''))) {
+        toast?.('서버(Apps Script)가 아직 예전 버전입니다. DashboardApi.gs·Auth.gs 교체 후 새 버전 배포가 필요합니다.', 'error');
+      } else {
+        toast?.('취소 실패: ' + msg, 'error');
+      }
     } finally { setCancelBusy(false); }
   };
   const restoreCancel = async () => {
@@ -596,7 +610,8 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
       toast?.(`취소를 해제했습니다 (진행상태: ${r.contract?.status || '미진행'})`, 'success');
       onUpdated?.();
     } catch (e) {
-      toast?.('취소 해제 실패: ' + (e.message || e), 'error');
+      if (e.code === 'NOT_CANCELLED' || e.code === 'TIMEOUT') onUpdated?.();   // 이미 해제됐거나 응답만 늦은 경우 → 실제 상태 다시 불러오기
+      toast?.(e.code === 'NOT_CANCELLED' ? '이미 취소 해제된 계약입니다. 화면을 새로 불러옵니다.' : '취소 해제 실패: ' + (e.message || e), e.code === 'NOT_CANCELLED' ? 'success' : 'error');
     } finally { setCancelBusy(false); }
   };
 

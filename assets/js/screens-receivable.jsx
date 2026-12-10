@@ -12,9 +12,11 @@ const ScreenReceivable = ({ data, onSelectContract, managerOptions, viewManager,
   const [sortKey, setSortKey] = useState('balance');
   const [sortDir, setSortDir] = useState('desc');
 
+  // 미진행(공사 시작 전)·취소 계약은 미수금에서 뺌 (v3.52)
   const receivables = useMemo(() => {
-    return data.contracts.filter(c => c.balance > 0);
+    return data.contracts.filter(isReceivableContract);
   }, [data]);
+  const notStartedCount = useMemo(() => data.contracts.filter(c => (c.balance || 0) > 0 && isNotStartedContract(c)).length, [data]);
 
   // 데이터에서 실제 존재하는 연도만
   const years = useMemo(() => {
@@ -161,6 +163,7 @@ const ScreenReceivable = ({ data, onSelectContract, managerOptions, viewManager,
             ) : (
               <>잔금이 남아있는 <b>{receivables.length}건</b> · 총 <b style={{color:'var(--danger)'}}>{fmtKRW억(receivables.reduce((s,c)=>s+c.balance,0))}원</b></>
             )}
+            {notStartedCount > 0 && <span style={{color:'var(--ink-4)',marginLeft:8}}>· 미진행 {notStartedCount}건 제외</span>}
           </div>
         </div>
         <div className="hstack">
@@ -254,7 +257,6 @@ const ScreenReceivable = ({ data, onSelectContract, managerOptions, viewManager,
             <option value="all">진행 상태 · 전체</option>
             <option value="완료">완료</option>
             <option value="진행중">진행중</option>
-            <option value="미진행">미진행</option>
           </select>
 
           <select className="filter-select" value={year} onChange={e => setYear(e.target.value)}>
