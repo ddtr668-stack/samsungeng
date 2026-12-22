@@ -2,10 +2,64 @@
    화면 2 · 계약 리스트 (검색·필터·정렬·페이지네이션)
 ═══════════════════════════════════════════════════════════════ */
 
+/* 진행 상태 다중 선택 (v3.53) — 체크박스로 여러 개 선택. 아무것도 안 고르면 '전체'.
+   '취소'는 합계에서 빠지는 별도 목록이라 다른 상태와 같이 고를 수 없음(고르면 나머지는 해제). */
+const STATUS_OPTIONS = ['진행중', '완료', '미진행'];
+const StatusMultiSelect = ({ value, onChange, cancelledCount }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('touchstart', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('touchstart', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const toggle = (name) => {
+    if (name === '취소') { onChange(value.includes('취소') ? [] : ['취소']); return; }
+    const base = value.filter(v => v !== '취소');
+    onChange(base.includes(name) ? base.filter(v => v !== name) : [...base, name]);
+  };
+  const label = value.length === 0 ? '진행 상태 · 전체' : '진행 상태 · ' + value.join(', ');
+  const row = { display:'flex', alignItems:'center', gap:8, padding:'8px 10px', borderRadius:6, cursor:'pointer', fontSize:13, userSelect:'none' };
+  const box = { width:16, height:16, margin:0, accentColor:'var(--green-600, #3F7A5C)', cursor:'pointer' };
+  const item = (name, checked, text) => (
+    <label key={name} style={row}>
+      <input type="checkbox" style={box} checked={checked} onChange={() => (name === 'all' ? onChange([]) : toggle(name))}/>
+      <span>{text || name}</span>
+    </label>
+  );
+  return (
+    <div ref={ref} style={{position:'relative', display:'inline-block'}}>
+      <button type="button" className="filter-select" onClick={() => setOpen(o => !o)}
+              aria-haspopup="true" aria-expanded={open}
+              style={{textAlign:'left', cursor:'pointer', minWidth:150}}>
+        {label} <span style={{opacity:.6, fontSize:10}}>▾</span>
+      </button>
+      {open && (
+        <div role="group" aria-label="진행 상태 선택"
+             style={{position:'absolute', top:'calc(100% + 4px)', left:0, zIndex:50, minWidth:170, padding:6,
+                     background:'#fff', border:'1px solid var(--line-2, #ddd)', borderRadius:10, boxShadow:'0 8px 24px rgba(0,0,0,.14)'}}>
+          {item('all', value.length === 0, '전체')}
+          {STATUS_OPTIONS.map(n => item(n, value.includes(n)))}
+          <div style={{height:1, background:'var(--line-2, #e5e5e5)', margin:'4px 6px'}}/>
+          {item('취소', value.includes('취소'), '취소' + (cancelledCount ? ` (${cancelledCount})` : ''))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew, managerOptions, viewManager, onManagerChange }) => {
   const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState('all');
-  const [status, setStatus] = useState('all');
+  const [statuses, setStatuses] = useState([]); // 선택한 진행 상태 (비어 있으면 전체)
   const [manager, setManager] = useState('all');
   const managers = useMemo(() => [...new Set(data.contracts.map(c => c.manager).filter(Boolean))].sort(), [data]);
   const [year, setYear] = useState('all');
@@ -14,7 +68,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
   const [sortDir, setSortDir] = useState('desc');
   // 취소된 계약(v3.50): 평소 목록·합계에서 빠지고 진행 상태 '취소' 를 고를 때만 보임
   const cancelledList = data.cancelledContracts || [];
-  const showCancelled = status === '취소';
+  const showCancelled = statuses.length === 1 && statuses[0] === '취소';
   const baseList = showCancelled ? cancelledList : data.contracts;
 
   // Reset search when initialSearch changes
@@ -50,14 +104,14 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
   const filtered = useMemo(() => {
     return baseList.filter(c => {
       if (category !== 'all' && c.category !== category) return false;
-      if (status !== 'all' && !showCancelled && c.status !== status) return false;
+      if (statuses.length && !showCancelled && !statuses.includes(c.status)) return false;
       if (manager !== 'all' && c.manager !== manager) return false;
       if (year !== 'all' && (!c.contractDate || !c.contractDate.startsWith(year))) return false;
       if (month !== 'all' && (!c.contractDate || c.contractDate.substring(5,7) !== month)) return false;
       if (search && !matchesSearch(c, search.toLowerCase())) return false;
       return true;
     });
-  }, [data, search, category, status, year, month, monthsInYear, manager]);
+  }, [data, search, category, statuses, year, month, monthsInYear, manager]);
 
   // 검색어에 걸리는 취소 계약이 숨어 있으면 안내 (예: 취소한 계약을 이름으로 찾을 때)
   const hiddenCancelHits = useMemo(() => {
@@ -101,7 +155,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
     const cond = [
       `담당 ${mgrName}`,
       category !== 'all' && `구분 ${category}`,
-      `진행 상태 ${status === 'all' ? '전체' : status}`,
+      `진행 상태 ${statuses.length ? statuses.join('·') : '전체'}`,
       year === 'all' ? '연도 전체' : `${year}년${month !== 'all' ? ' ' + parseInt(month) + '월' : ''}`,
       year === 'all' && month !== 'all' && `${parseInt(month)}월`,
       search && `검색 "${search}"`,
@@ -161,13 +215,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
                    style={{height:32,fontSize:12.5,paddingLeft:32}}/>
           </div>
 
-          <select className="filter-select" value={status} onChange={e => setStatus(e.target.value)}>
-            <option value="all">진행 상태 · 전체</option>
-            <option value="완료">완료</option>
-            <option value="진행중">진행중</option>
-            <option value="미진행">미진행</option>
-            <option value="취소">취소{cancelledList.length ? ` (${cancelledList.length})` : ''}</option>
-          </select>
+          <StatusMultiSelect value={statuses} onChange={setStatuses} cancelledCount={cancelledList.length}/>
 
           <select className="filter-select" value={year} onChange={e => setYear(e.target.value)}>
             <option value="all">연도 · 전체</option>
@@ -179,10 +227,10 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
             {monthsInYear.map(m => <option key={m} value={m}>{parseInt(m)}월</option>)}
           </select>
 
-          {(category !== 'all' || status !== 'all' || year !== 'all' || month !== 'all' || search) && (
+          {(category !== 'all' || statuses.length > 0 || year !== 'all' || month !== 'all' || search) && (
             <button
               className="chip"
-              onClick={() => { setCategory('all'); setStatus('all'); setYear('all'); setMonth('all'); setSearch(''); }}
+              onClick={() => { setCategory('all'); setStatuses([]); setYear('all'); setMonth('all'); setSearch(''); }}
               style={{borderColor:'var(--bronze-500)',color:'var(--bronze-800)',fontWeight:600}}
             >
               필터 초기화 ×
@@ -202,7 +250,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
           <div className="cancel-hint no-print">
             <StatusPill status="취소"/>
             <span>검색어에 맞는 <b>취소된 계약 {hiddenCancelHits}건</b>은 목록에서 숨겨져 있습니다.</span>
-            <button type="button" onClick={() => setStatus('취소')}>취소 계약 보기</button>
+            <button type="button" onClick={() => setStatuses(['취소'])}>취소 계약 보기</button>
           </div>
         )}
         <div className="tbl-wrap">
