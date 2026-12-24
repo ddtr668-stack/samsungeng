@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>계약관리 시범판</title>
+<style>
+:root{--g9:#16302A;--g6:#3F7A5C;--bg:#F5F4EF;--line:#E2E0D6;--ink:#1D2330;--ink3:#6B6F76;--red:#B4402F;--br:#8A6A2F}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:980px;margin:0 auto;padding:16px}header{background:var(--g9);color:#F5F1E4}header .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:17px;margin:0}h2{font-size:16px;margin:0 0 10px}.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 14px}
+label{display:block;font-size:13px;color:var(--ink3);margin-bottom:10px}input,select,textarea{display:block;width:100%;font:inherit;font-size:16px;color:var(--ink);padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:3px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--g6);outline-offset:1px}
+button{font:inherit;font-weight:600;min-height:42px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}button.p{background:var(--g9);color:#fff;border-color:var(--g9)}button:disabled{opacity:.5;cursor:wait}
+header button{background:transparent;color:inherit;border-color:#ffffff55;min-height:36px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note{font-size:13px;color:var(--ink3)}.err{color:var(--red);white-space:pre-wrap}
+.sp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.sp b{display:block;font-size:22px}.item{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:11px 2px;font-weight:400;background:none}
+.item b{display:block}.r{text-align:right;white-space:nowrap}.neg{color:var(--red)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.ck{display:inline-flex;gap:6px;align-items:center;margin:0 14px 10px 0;font-size:15px;color:var(--ink)}.ck input{width:20px;height:20px;margin:0}
+dialog{border:0;border-radius:14px;padding:18px;width:min(620px,calc(100vw - 20px));max-height:92vh;overflow:auto}dialog::backdrop{background:#0007}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-top:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+.pay{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0;font-size:14px}.pay button{min-height:36px;padding:4px 10px}
+</style></head><body>
+<header><div class="wrap"><h1>계약관리 시범판 <small>(Supabase)</small></h1><button id="out" hidden>로그아웃</button></div></header>
+<main class="wrap">
+<section id="auth" class="card" style="max-width:420px;margin:24px auto" hidden>
+<h2>시범판 로그인</h2><p class="note">지금 사이트와 별개인 시범판 전용 계정입니다. 처음이면 이메일과 새 비밀번호를 넣고 [처음 가입]을 누르세요.</p>
+<form id="lf"><label>이메일<input id="em" type="email" autocomplete="username" required></label><label>비밀번호 (8자 이상)<input id="pw" type="password" autocomplete="current-password" minlength="8" required></label>
+<div class="row"><button class="p">로그인</button><button type="button" id="su">처음 가입</button></div></form><p id="am" class="err" role="alert"></p></section>
+<section id="app" hidden>
+<div class="card"><h2>속도 비교</h2><div class="sp"><div><span class="note">시범판 불러오기</span><b id="t1">–</b></div><div><span class="note">시범판 저장</span><b id="t2">–</b></div><div><span class="note">지금 사이트 불러오기</span><b id="t3">–</b></div></div>
+<div class="row" style="margin-top:10px"><button id="re">다시 불러오기</button></div></div>
+<details class="card" id="imp"><summary><b>지금 사이트에서 데이터 가져오기</b></summary><p class="note">지금 사이트의 계약과 수금을 읽어 시범판에 복사합니다. 지금 사이트 데이터는 바뀌지 않고, 시범판에서 고친 내용은 덮어씁니다.</p>
+<form id="of"><div id="oldlogin"><label>지금 사이트 아이디<input id="oid" autocomplete="off"></label><label>지금 사이트 비밀번호<input id="opw" type="password" autocomplete="off"></label></div><button class="p">가져오기</button></form><p id="im" role="status"></p><div id="cmp"></div></details>
+<div class="card"><div class="row"><input id="q" placeholder="프로젝트·거래처 검색" aria-label="검색" style="flex:1 1 200px;width:auto;margin:0"><select id="st" aria-label="진행 상태" style="width:auto;margin:0"><option value="">취소 제외 전체</option><option>완료</option><option>진행중</option><option>미진행</option><option>취소</option></select></div>
+<p id="sum" class="note"></p><p id="lm" class="err" role="alert"></p><div id="list"></div></div></section></main>
+<dialog id="dlg"><form id="ef"><h2 id="et"></h2><p id="es"></p><div class="grid" id="ei"></div><div id="ec"></div><label>비고<textarea id="note" rows="2"></textarea></label><div class="row"><button class="p" id="sv">저장</button><button type="button" id="cl">닫기</button></div></form>
+<h2 style="margin-top:20px">수금 내역</h2><div id="pl"></div><form id="pf" style="margin-top:10px"><div class="grid"><label>수금일<input id="pd" type="date" required></label><label>수금액<input id="pa" inputmode="numeric" required></label></div><button>수금 추가</button></form><p id="em2" class="err" role="alert"></p></dialog>
+<script src="assets/config.js"></script>
+<script>
+const SB='https://rttghdrdkdtuhoqwapxz.supabase.co',KEY='sb_publishable_d3m2rNotuW3NWvpgnNpPMw_vAIiEoSI'; // 공개용 키 — 데이터는 로그인·RLS 로 보호
+const $=i=>document.getElementById(i),won=n=>Math.round(Number(n)||0).toLocaleString('ko-KR')+'원',num=s=>Number(String(s).replace(/[,\s원]/g,'')),sec=ms=>(ms/1000).toFixed(2)+'초';
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+let S=null,L=[],cur=null,me=null;try{S=JSON.parse(sessionStorage.getItem('pilot.session'))}catch{}
+const keep=s=>{S=s&&{a:s.access_token,r:s.refresh_token,x:Date.now()+(s.expires_in-60)*1000};S?sessionStorage.setItem('pilot.session',JSON.stringify(S)):sessionStorage.removeItem('pilot.session')};
+async function call(path,o={}){const r=await fetch(SB+path,{method:o.body?'POST':'GET',headers:{apikey:KEY,'Content-Type':'application/json',...(o.pub?{}:{Authorization:'Bearer '+S.a})},body:o.body&&JSON.stringify(o.body)});
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch{}
+  if(!r.ok){const e=new Error((d&&(d.message||d.msg||d.error_description))||'HTTP '+r.status);e.status=r.status;e.code=d&&d.error_code;throw e}return d}
+let refreshing=null;
+async function db(path,body){if(Date.now()>S.x){refreshing=refreshing||call('/auth/v1/token?grant_type=refresh_token',{pub:1,body:{refresh_token:S.r}}).then(keep).finally(()=>refreshing=null);
+  try{await refreshing}catch(e){keep(null);show();throw new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.')}}return call('/rest/v1/'+path,{body})}
+const KO={invalid_credentials:'이메일 또는 비밀번호가 올바르지 않습니다.',email_not_confirmed:'아직 이메일 확인 전입니다. 메일함의 확인 링크를 먼저 눌러 주세요.',weak_password:'비밀번호가 너무 약합니다. 더 길게 만들어 주세요.',over_email_send_rate_limit:'확인 메일을 너무 자주 요청했습니다. 잠시 후 다시 해 주세요.'};
+const msg=e=>KO[e.code]||e.message;
+async function busy(b,f){b.disabled=true;try{return await f()}finally{b.disabled=false}}
+function show(){$('auth').hidden=!!S;$('app').hidden=$('out').hidden=!S}
+async function start(){show();if(!S)return;try{me=await db('rpc/claim_member',{});$('imp').hidden=me.role!=='admin';await load();if(!L.length)$('imp').open=true;oldState()}catch(e){if(S){keep(null);show()}$('am').textContent=msg(e)}}
+$('lf').onsubmit=e=>{e.preventDefault();$('am').textContent='';busy(e.submitter,async()=>{try{keep(await call('/auth/v1/token?grant_type=password',{pub:1,body:{email:$('em').value.trim(),password:$('pw').value}}));$('pw').value='';await start()}catch(x){$('am').textContent=msg(x)}})};
+$('su').onclick=e=>{if(!$('lf').reportValidity())return;busy(e.target,async()=>{try{const r=await call('/auth/v1/signup',{pub:1,body:{email:$('em').value.trim(),password:$('pw').value}});if(r.access_token){keep(r);return start()}$('am').textContent='확인 메일을 보냈습니다. 메일의 링크를 누른 뒤(열리는 화면이 오류여도 괜찮습니다) 여기로 돌아와 [로그인]을 누르세요.'}catch(x){$('am').textContent=msg(x)}})};
+$('out').onclick=()=>{const a=S&&S.a;keep(null);L=[];$('list').replaceChildren();show();if(a)fetch(SB+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+a}}).catch(()=>{})};
+async function load(){$('lm').textContent='';const t=performance.now();L=await db('contracts?select=*&order=contract_date.desc.nullslast,uid.desc');$('t1').textContent=sec(performance.now()-t);draw()}
+$('re').onclick=e=>busy(e.target,()=>load().catch(x=>$('lm').textContent=msg(x)));$('q').oninput=$('st').onchange=draw;
+const tot=(a,k)=>a.reduce((s,c)=>s+(Number(c[k])||0),0);
+function draw(){const q=$('q').value.trim().toLowerCase(),s=$('st').value,f=L.filter(c=>(s?c.status===s:c.status!=='취소')&&(!q||`${c.project_name} ${c.client} ${c.subcontractor||''}`.toLowerCase().includes(q)));
+  $('sum').textContent=`${f.length}건 · 계약금 ${won(tot(f,'total_amount'))} · 잔금 ${won(tot(f,'balance'))} · 이윤 ${won(tot(f,'profit'))}`;
+  $('list').replaceChildren(...f.map(c=>el('button',{className:'item',type:'button',onclick:()=>open(c)},el('span',{},el('b',{textContent:c.project_name||'(제목 없음)'}),el('span',{className:'note',textContent:`${c.client} · ${(c.contract_date||'').slice(0,7)} · ${c.status}`})),el('span',{className:'r'},el('b',{textContent:won(c.total_amount)}),el('span',{className:'note'+(c.profit<0?' neg':''),textContent:'이윤 '+won(c.profit)})))))}
+const F=[['total_amount','총 계약금'],['product_cost','제품대'],['subcontract_amount','설치비(도급비)'],['incidental','기타 경비'],['sales_cost','영업 수수료'],['tax_invoice_issued','세금계산서 발행']],C=['배관','실내기','실외기','시운전','인수인계'];
+function fill(c){cur=c;$('et').textContent=c.project_name||'(제목 없음)';$('es').textContent=`수금 ${won(c.paid_amount)} · 잔금 ${won(c.balance)} · 이윤 ${won(c.profit)} · ${c.status}`;
+  $('ei').replaceChildren(...F.map(([k,n])=>el('label',{},n,el('input',{id:'f_'+k,inputMode:'numeric',value:Number(c[k]).toLocaleString('ko-KR')}))));
+  $('ec').replaceChildren(...C.map((n,i)=>el('label',{className:'ck'},el('input',{type:'checkbox',id:'c'+(i+1),checked:c['chk'+(i+1)]}),n)));$('note').value=c.note||''}
+function open(c){fill(c);$('em2').textContent='';$('pl').replaceChildren();$('pa').value='';$('pd').value=new Date(Date.now()+324e5).toISOString().slice(0,10);if(!$('dlg').open)$('dlg').showModal();pays(c.uid)}
+async function pays(u){try{const p=await db('payments?select=*&order=round_no&contract_uid=eq.'+u);if(cur.uid!==u)return;$('pl').replaceChildren(...(p.length?p.map(x=>el('div',{className:'pay'},el('span',{textContent:`${x.round_no}회 · ${x.payment_date||''} · ${won(x.amount)} ${x.method}`}),el('button',{type:'button',textContent:'삭제',onclick:e=>confirm(`${x.round_no}회 수금 ${won(x.amount)}을 삭제할까요?`)&&pay(e.target,{p_no:x.no,p_delete:true})}))):[el('p',{className:'note',textContent:'수금 내역이 없습니다.'})]))}catch(e){$('em2').textContent=msg(e)}}
+async function save(b,fn,body){$('em2').textContent='';await busy(b,async()=>{try{const t=performance.now(),r=await db('rpc/'+fn,body);$('t2').textContent=sec(performance.now()-t);L=L.map(c=>c.uid===r.uid?r:c);draw();if(cur.uid===r.uid)fill(r);$('es').textContent+=' · 저장됨';if(fn==='save_payment'){$('pa').value='';pays(r.uid)}}catch(e){$('em2').textContent='저장하지 못했습니다: '+msg(e)}})}
+$('ef').onsubmit=e=>{e.preventDefault();const p={};for(const[k,n]of F){const v=num($('f_'+k).value||0);if(!Number.isFinite(v)){$('em2').textContent=n+' 칸은 숫자로 입력해 주세요.';return}if(v!==Number(cur[k]))p[k]=v}
+  C.forEach((_,i)=>{const k='chk'+(i+1),v=$('c'+(i+1)).checked;if(v!==cur[k])p[k]=v});if($('note').value!==(cur.note||''))p.note=$('note').value;
+  if(!Object.keys(p).length){$('em2').textContent='바뀐 내용이 없습니다.';return}save($('sv'),'save_contract',{p_uid:cur.uid,p_patch:p})};
+const pay=(b,x)=>save(b,'save_payment',{p_uid:cur.uid,p_no:null,p_date:null,p_amount:null,p_method:null,p_note:null,...x});
+$('pf').onsubmit=e=>{e.preventDefault();const a=num($('pa').value);if(!(a>0)){$('em2').textContent='수금액은 0보다 큰 숫자로 입력해 주세요.';return}if(tot([cur],'paid_amount')&&!$('pl').querySelector('.pay')&&!confirm(`수금 내역 없이 수금액 ${won(cur.paid_amount)}이 적혀 있습니다. 추가하면 수금액이 ${won(a)}으로 바뀝니다. 계속할까요?`))return;pay(e.submitter,{p_date:$('pd').value,p_amount:a,p_method:'계좌이체'})};
+$('cl').onclick=()=>$('dlg').close();
+// ── 지금 사이트(Apps Script)에서 읽기 ──
+const oldTok=()=>sessionStorage.getItem('hb.authToken')||'';function oldState(){$('oldlogin').hidden=!!oldTok()}
+async function old(route,params,body){const u=window.APP_CONFIG.apiUrl+'?'+new URLSearchParams({route,...(oldTok()?{token:oldTok()}:{}),...params});const r=await fetch(u,body?{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}:{});const d=await r.json();
+  if(d.ok===false){if(d.code==='AUTH_REQUIRED'){sessionStorage.removeItem('hb.authToken');oldState();throw new Error('지금 사이트 로그인이 필요합니다. 아이디와 비밀번호를 넣고 다시 눌러 주세요.')}throw new Error(d.error)}return d}
+$('of').onsubmit=e=>{e.preventDefault();$('cmp').replaceChildren();busy(e.submitter,async()=>{const im=$('im');im.className='';try{
+  if(!oldTok()){im.textContent='지금 사이트에 로그인하는 중…';const r=await old('login',{},{id:$('oid').value.trim(),password:$('opw').value});sessionStorage.setItem('hb.authToken',r.token);$('opw').value='';oldState()}
+  im.textContent='계약을 읽는 중…';const t=performance.now(),b=await old('bootstrap',{});$('t3').textContent=sec(performance.now()-t);
+  const P=[],Q=b.contracts.filter(c=>c.paidAmount>0).map(c=>c.no),n=Q.length;let k=0;
+  await Promise.all([1,2,3,4].map(async()=>{while(Q.length){const no=Q.shift(),r=await old('payments',{contractNo:no});P.push(...r.payments);im.textContent=`수금 내역을 읽는 중… ${++k}/${n}`}}));
+  im.textContent='시범판에 저장하는 중…';const r=await db('rpc/import_from_site',{p_contracts:b.contracts,p_payments:P});await load();
+  const A=b.contracts.filter(c=>c.status!=='취소'),B=L.filter(c=>c.status!=='취소'),R=[['계약 건수',A.length,B.length,1],...[['총 계약금','totalAmount','total_amount'],['수금액','paidAmount','paid_amount'],['잔금','balance','balance'],['이윤','profit','profit']].map(([x,a,c])=>[x,tot(A,a),tot(B,c)])];
+  const ok=R.every(x=>Math.abs(x[1]-x[2])<1);im.textContent=`계약 ${r.contracts}건, 수금 ${r.payments}건을 가져왔습니다. `+(ok?'합계가 모두 일치합니다.':'합계가 다른 항목이 있습니다.');im.className=ok?'':'err';
+  $('cmp').replaceChildren(el('table',{},el('tr',{},...['','지금 사이트','시범판'].map(x=>el('th',{textContent:x}))),...R.map(x=>el('tr',{},el('td',{textContent:x[0]}),...[x[1],x[2]].map(v=>el('td',{textContent:x[3]?v+'건':won(v),className:Math.abs(x[1]-x[2])<1?'':'neg'}))))))
+ }catch(x){im.className='err';im.textContent=msg(x)}})};
+start();
+</script></body></html>
