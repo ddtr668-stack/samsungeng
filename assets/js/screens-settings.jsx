@@ -2,6 +2,64 @@
    화면 8 · 설정 (Google Apps Script 연동)
 ═══════════════════════════════════════════════════════════════ */
 
+// 구글 시트 백업 연결 (Supabase) — 연결 키가 들어간 코드를 만들어 Apps Script 에 붙여 넣게 함
+const SheetBackupPanel = () => {
+  const toast = useToast();
+  const [st, setSt] = useState(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const boxRef = useRef(null);
+  const load = () => apiClient.sheetBackup().then(r => { setSt(r); setError(''); }).catch(e => setError('상태를 불러오지 못했습니다: ' + e.message));
+  useEffect(() => { load(); }, []);
+  const make = async () => {
+    if (st && st.issued && !window.confirm('새 코드를 만들면 전에 붙여 넣은 코드는 더 이상 백업하지 못합니다. 계속할까요?')) return;
+    setBusy(true); setError('');
+    try {
+      const res = await fetch('gas-backend/SheetBackup.gs?v=' + window.APP_VERSION);
+      if (!res.ok) throw new Error('코드 파일을 불러오지 못했습니다 (HTTP ' + res.status + ')');
+      const src = await res.text();
+      const { key } = await apiClient.connectSheetBackup();
+      const db = window.APP_CONFIG.supabase;
+      setCode(src.replace('__BACKUP_KEY__', key).replace('__DB_URL__', db.url).replace('__DB_PUBLIC_KEY__', db.key));
+      load();
+    } catch (e) { setError('코드 만들기 실패: ' + e.message); }
+    finally { setBusy(false); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); toast?.('코드를 복사했습니다', 'success'); }
+    catch (e) { boxRef.current?.select(); toast?.('자동 복사가 안 됩니다. 선택된 코드를 직접 복사해 주세요.', 'error'); }
+  };
+  return (
+    <div style={{marginTop:22,paddingTop:18,borderTop:'1px solid var(--line)'}}>
+      <div style={{fontSize:12.5,fontWeight:700,color:'var(--ink-2)',marginBottom:6}}>구글 시트 백업</div>
+      <div style={{fontSize:12.5,color:st && st.stale ? 'var(--danger)' : 'var(--ink-3)',lineHeight:1.7,marginBottom:12}}>
+        {!st ? '불러오는 중…'
+          : st.connected ? <>마지막 백업 <b>{st.doneAt}</b>{st.stale && ' · 이틀 넘게 백업되지 않았습니다. Apps Script 실행 기록을 확인해 주세요.'} · <a href={st.sheetUrl} target="_blank" rel="noreferrer">백업 시트 열기</a></>
+          : st.issued ? '코드는 만들었지만 아직 첫 백업이 없습니다. 아래 순서대로 실행한 뒤 [상태 확인]을 눌러 주세요.'
+          : '전체 자료를 매일 새벽 4시에 백업 전용 구글 시트로 복사합니다. 처음 한 번만 연결하면 됩니다 (PC 권장).'}
+      </div>
+      <div className="hstack">
+        <button type="button" className="btn-ghost" onClick={make} disabled={busy}>{busy ? '만드는 중…' : st && st.issued ? '연결 코드 새로 만들기' : '연결 코드 만들기'}</button>
+        <button type="button" className="btn-ghost" onClick={load}>상태 확인</button>
+      </div>
+      {error && <div role="alert" style={{marginTop:10,fontSize:12.5,color:'var(--danger)'}}>{error}</div>}
+      {code && (
+        <div style={{marginTop:14}}>
+          <ol style={{margin:'0 0 12px',paddingLeft:20,fontSize:12.5,lineHeight:1.9,color:'var(--ink-2)'}}>
+            <li><button type="button" className="btn-primary" style={{padding:'4px 12px',fontSize:12}} onClick={copy}>코드 복사</button></li>
+            <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">새 Apps Script 열기</a> → 안에 있는 글을 모두 지우고 붙여 넣기 → 저장(Ctrl+S)</li>
+            <li>위쪽 함수가 <b>setup</b> 인지 보고 [실행] → 권한 허용 ("확인하지 않은 앱"이 나오면 고급 → 이동)</li>
+            <li>'실행이 완료됨'이 나오면 여기서 [상태 확인]</li>
+          </ol>
+          <textarea ref={boxRef} readOnly value={code} rows={5} aria-label="구글 시트 백업 코드" style={{width:'100%',boxSizing:'border-box',fontFamily:'ui-monospace, Menlo, monospace',fontSize:11,padding:10,border:'1px solid var(--line)',borderRadius:8}}/>
+          <div style={{fontSize:11.5,color:'var(--ink-3)',marginTop:4}}>코드 안에 자료를 읽는 열쇠가 들어 있습니다. 다른 사람에게 보내지 마세요.</div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
   const [url, setUrl] = useState(getApiUrl());
   const [testing, setTesting] = useState(false);
@@ -515,6 +573,7 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
                 {runningBackup ? '백업 중…' : '지금 백업 실행'}
               </button>
             </div>
+            {usesSupabase() && <SheetBackupPanel/>}
 
             <div style={{marginTop:22,paddingTop:18,borderTop:'1px solid var(--line)'}}>
               <div style={{fontSize:12.5,fontWeight:700,color:'var(--ink-2)',marginBottom:10}}>최근 백업 목록</div>
