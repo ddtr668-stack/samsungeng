@@ -25,13 +25,17 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;b
 <section id="app" hidden>
 <div class="card"><h2>속도 비교</h2><div class="sp"><div><span class="note">시범판 불러오기</span><b id="t1">–</b></div><div><span class="note">시범판 저장</span><b id="t2">–</b></div><div><span class="note">지금 사이트 불러오기</span><b id="t3">–</b></div></div>
 <div class="row" style="margin-top:10px"><button id="re">다시 불러오기</button></div></div>
-<details class="card" id="imp"><summary><b>지금 사이트에서 데이터 가져오기</b></summary><p class="note">지금 사이트의 계약과 수금을 읽어 시범판에 복사합니다. 지금 사이트 데이터는 바뀌지 않고, 시범판에서 고친 내용은 덮어씁니다.</p>
-<form id="of"><div id="oldlogin"><label>지금 사이트 아이디<input id="oid" autocomplete="off"></label><label>지금 사이트 비밀번호<input id="opw" type="password" autocomplete="off"></label></div><button class="p">가져오기</button></form><p id="im" role="status"></p><div id="cmp"></div></details>
+<details class="card" id="imp"><summary><b>지금 시트를 통째로 옮기기 · 비교</b></summary>
+<p class="note">① 구글 시트 '260825 계약관리_v1.3 + (사이트연동)'에서 [파일 → 다운로드 → Microsoft Excel]로 받은 파일을 고르세요. 계약·수금·지출품의서·내역서·거래처·도급업체·취소·정정·변경이력을 모두 시범판에 옮깁니다. 구글 시트는 바뀌지 않고, 시범판에서 고친 내용은 덮어씁니다.</p>
+<form id="xf"><label>시트 파일 (.xlsx)<input id="xl" type="file" accept=".xlsx" required></label><button class="p">시범판으로 옮기기</button></form><p id="im" role="status"></p><div id="cmp"></div>
+<p class="note" style="margin-top:16px">② 옮긴 뒤 지금 사이트와 값을 하나씩 대조합니다. 읽기만 하고 양쪽 모두 바꾸지 않습니다.</p>
+<form id="of"><div id="oldlogin"><label>지금 사이트 아이디<input id="oid" autocomplete="off"></label><label>지금 사이트 비밀번호<input id="opw" type="password" autocomplete="off"></label></div><button>지금 사이트와 비교</button></form><p id="vm" role="status"></p><div id="vl"></div></details>
 <div class="card"><div class="row"><input id="q" placeholder="프로젝트·거래처 검색" aria-label="검색" style="flex:1 1 200px;width:auto;margin:0"><select id="st" aria-label="진행 상태" style="width:auto;margin:0"><option value="">취소 제외 전체</option><option>완료</option><option>진행중</option><option>미진행</option><option>취소</option></select></div>
 <p id="sum" class="note"></p><p id="lm" class="err" role="alert"></p><div id="list"></div></div></section></main>
 <dialog id="dlg"><form id="ef"><h2 id="et"></h2><p id="es"></p><div class="grid" id="ei"></div><div id="ec"></div><label>비고<textarea id="note" rows="2"></textarea></label><div class="row"><button class="p" id="sv">저장</button><button type="button" id="cl">닫기</button></div></form>
 <h2 style="margin-top:20px">수금 내역</h2><div id="pl"></div><form id="pf" style="margin-top:10px"><div class="grid"><label>수금일<input id="pd" type="date" required></label><label>수금액<input id="pa" inputmode="numeric" required></label></div><button>수금 추가</button></form><p id="em2" class="err" role="alert"></p></dialog>
 <script src="assets/config.js"></script>
+<script src="assets/js/workbook-import.js"></script>
 <script>
 const SB='https://rttghdrdkdtuhoqwapxz.supabase.co',KEY='sb_publishable_d3m2rNotuW3NWvpgnNpPMw_vAIiEoSI'; // 공개용 키 — 데이터는 로그인·RLS 로 보호
 const $=i=>document.getElementById(i),won=n=>Math.round(Number(n)||0).toLocaleString('ko-KR')+'원',num=s=>Number(String(s).replace(/[,\s원]/g,'')),sec=ms=>(ms/1000).toFixed(2)+'초';
@@ -75,15 +79,31 @@ $('cl').onclick=()=>$('dlg').close();
 const oldTok=()=>sessionStorage.getItem('hb.authToken')||'';function oldState(){$('oldlogin').hidden=!!oldTok()}
 async function old(route,params,body){const u=window.APP_CONFIG.apiUrl+'?'+new URLSearchParams({route,...(oldTok()?{token:oldTok()}:{}),...params});const r=await fetch(u,body?{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}:{});const d=await r.json();
   if(d.ok===false){if(d.code==='AUTH_REQUIRED'){sessionStorage.removeItem('hb.authToken');oldState();throw new Error('지금 사이트 로그인이 필요합니다. 아이디와 비밀번호를 넣고 다시 눌러 주세요.')}throw new Error(d.error)}return d}
-$('of').onsubmit=e=>{e.preventDefault();$('cmp').replaceChildren();busy(e.submitter,async()=>{const im=$('im');im.className='';try{
+const NAME={contracts:'계약',payments:'수금',contract_cancels:'계약 취소',clients:'거래처',subcontractors:'도급업체',expense_log:'지출품의서',contract_items:'내역서',expense_corrections:'기성 정정',change_log:'변경 이력'};
+const lib=()=>window.ExcelJS?Promise.resolve():new Promise((ok,no)=>{const s=el('script',{src:'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',onload:ok,onerror:()=>no(new Error('엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))});document.head.append(s)});
+$('xf').onsubmit=e=>{e.preventDefault();const f=$('xl').files[0];if(!f)return;$('cmp').replaceChildren();busy(e.submitter,async()=>{const im=$('im');im.className='';try{
+  im.textContent='파일을 읽는 중…';await lib();const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());const p=parseWorkbook(wb);
+  if(!confirm(`계약 ${p.contracts.length}건, 지출품의서 ${p.expense_log.length}건을 시범판에 옮깁니다. 시범판에 있던 내용은 모두 바뀝니다. 계속할까요?`)){im.textContent='옮기지 않았습니다.';return}
+  im.textContent='시범판에 저장하는 중…';const r=await db('rpc/import_workbook',{p});await load();
+  const ok=Object.keys(NAME).every(k=>r[k]===p[k].length);im.textContent=ok?'모두 옮겼습니다.':'건수가 다른 항목이 있습니다.';im.className=ok?'':'err';
+  $('cmp').replaceChildren(el('table',{},el('tr',{},...['','시트 파일','시범판'].map(x=>el('th',{textContent:x}))),...Object.keys(NAME).map(k=>el('tr',{},el('td',{textContent:NAME[k]}),el('td',{textContent:p[k].length+'건'}),el('td',{textContent:r[k]+'건',className:r[k]===p[k].length?'':'neg'})))))
+ }catch(x){im.className='err';im.textContent=msg(x)}})};
+// 두 응답을 항목별로 대조 — 빈 값(없음·빈칸)끼리는 같은 것으로 봄
+const SKIP=new Set(['meta','user','row','contractDateRaw','createdAt','createdBy','savedAt']),none=v=>v==null||v===''||(typeof v==='object'&&!Object.keys(v).length);
+const sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v;
+function diff(a,b,path,out){if(none(a)&&none(b))return;if(typeof a==='number'&&typeof b==='number'){if(Math.abs(a-b)>.01)out.push([path,a,b]);return}
+  if(/_JSON$/.test(path)){a=sort(JSON.parse(a||'[]'));b=sort(JSON.parse(b||'[]'))}
+  if(Array.isArray(a)){if(!Array.isArray(b)||a.length!==b.length)return out.push([path+' 개수',a.length,b?b.length:0]);a.forEach((x,i)=>diff(x,b[i],path+' ['+((x&&(x.projectName||x.name||x.docNo))||i+1)+']',out));return}
+  if(a&&typeof a==='object'){if(!b||typeof b!=='object')return out.push([path,'있음','없음']);for(const k in a)if(!SKIP.has(k))diff(a[k],b[k],path+' '+k,out);return}
+  if(a!==b)out.push([path,a,b])}
+const api=async(route,body={})=>{const r=await db('rpc/site_api',{p_route:route,p_body:body});if(r.ok===false)throw new Error(r.error);return r};
+$('of').onsubmit=e=>{e.preventDefault();$('vl').replaceChildren();busy(e.submitter,async()=>{const im=$('vm');im.className='';try{
   if(!oldTok()){im.textContent='지금 사이트에 로그인하는 중…';const r=await old('login',{},{id:$('oid').value.trim(),password:$('opw').value});sessionStorage.setItem('hb.authToken',r.token);$('opw').value='';oldState()}
-  im.textContent='계약을 읽는 중…';const t=performance.now(),b=await old('bootstrap',{});$('t3').textContent=sec(performance.now()-t);
-  const P=[],Q=b.contracts.filter(c=>c.paidAmount>0).map(c=>c.no),n=Q.length;let k=0;
-  await Promise.all([1,2,3,4].map(async()=>{while(Q.length){const no=Q.shift(),r=await old('payments',{contractNo:no});P.push(...r.payments);im.textContent=`수금 내역을 읽는 중… ${++k}/${n}`}}));
-  im.textContent='시범판에 저장하는 중…';const r=await db('rpc/import_from_site',{p_contracts:b.contracts,p_payments:P});await load();
-  const A=b.contracts.filter(c=>c.status!=='취소'),B=L.filter(c=>c.status!=='취소'),R=[['계약 건수',A.length,B.length,1],...[['총 계약금','totalAmount','total_amount'],['수금액','paidAmount','paid_amount'],['잔금','balance','balance'],['이윤','profit','profit']].map(([x,a,c])=>[x,tot(A,a),tot(B,c)])];
-  const ok=R.every(x=>Math.abs(x[1]-x[2])<1);im.textContent=`계약 ${r.contracts}건, 수금 ${r.payments}건을 가져왔습니다. `+(ok?'합계가 모두 일치합니다.':'합계가 다른 항목이 있습니다.');im.className=ok?'':'err';
-  $('cmp').replaceChildren(el('table',{},el('tr',{},...['','지금 사이트','시범판'].map(x=>el('th',{textContent:x}))),...R.map(x=>el('tr',{},el('td',{textContent:x[0]}),...[x[1],x[2]].map(v=>el('td',{textContent:x[3]?v+'건':won(v),className:Math.abs(x[1]-x[2])<1?'':'neg'}))))))
+  im.textContent='양쪽 첫 화면 자료를 읽는 중…';let t=performance.now();const a=await old('bootstrap',{});$('t3').textContent=sec(performance.now()-t);t=performance.now();const b=await api('bootstrap');$('t1').textContent=sec(performance.now()-t);
+  const D=[];diff(a,b,'',D);const Q=a.contracts.flatMap(c=>[['payments',c],['expenseByContract',c],['contractItems',c]]),n=Q.length;let k=0;
+  await Promise.all([1,2,3,4].map(async()=>{while(Q.length){const[r,c]=Q.shift(),q={contractNo:c.no},[x,y]=await Promise.all([old(r,q),api(r,q)]);diff(x,y,`[${c.projectName}] ${{payments:'수금',expenseByContract:'지출품의서',contractItems:'내역서'}[r]}`,D);im.textContent=`계약별 기록을 대조하는 중… ${++k}/${n}`}}));
+  im.className=D.length?'err':'';im.textContent=D.length?`다른 값이 ${D.length}개 있습니다. 파일을 받은 뒤 지금 사이트에서 고친 내용이면 정상입니다.`:`첫 화면 자료와 계약별 기록 ${n}건이 모두 일치합니다.`;
+  if(D.length)$('vl').replaceChildren(el('table',{},el('tr',{},...['항목','지금 사이트','시범판'].map(x=>el('th',{textContent:x}))),...D.slice(0,100).map(d=>el('tr',{},...d.map(v=>el('td',{textContent:typeof v==='object'?JSON.stringify(v):String(v??'(없음)').slice(0,80),style:'word-break:break-all'}))))))
  }catch(x){im.className='err';im.textContent=msg(x)}})};
 start();
 </script></body></html>
