@@ -64,5 +64,36 @@
     const change_log = rows('변경이력').slice(1).filter(x => x.g(1)).map(x => ({ at: at(x.g(1)) || NOW(), who: '', contract_uid: Number((trim(x.g(3)).match(/^(?:#|계약 )(\d+)/) || [])[1]) || null, category: txt(x.g(2)), target: txt(x.g(3)), summary: txt(x.g(4)), changes: json(x.g(5), []) }));
     return { contracts, payments, contract_cancels, clients, subcontractors, expense_log, contract_items: Object.values(items), expense_corrections, change_log };
   }
+  /* 파일 없이 옮기기: 지금 사이트가 돌려준 응답으로 같은 행을 만듦
+     화면이 쓰는 값은 모두 들어가지만, 응답에 없는 값(변경이력 최근 10건 이전, 첨부 메모, 저장 시각, 취소 전 상태)은 빠짐
+     → 최종 전환 때는 xlsx 파일로 옮길 것 */
+  function rowsFromSite(boot, by, log) {
+    const n = v => Number(v) || 0, s = v => v == null ? '' : String(v), pick = (o, ks) => Object.fromEntries(ks.map(k => [k, s(o[k])]));
+    const stamp = (v) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s(v)) ? s(v).replace(' ', 'T') + '+09:00' : NOW();
+    const contracts = boot.contracts.map((c, i) => ({ uid: c.no, sheet_no: n(c.sheetNo), pos: n(c.row) || i + 1, contract_date: day(c.contractDate), contract_date_text: day(c.contractDate) ? null : (c.contractDate || null), category: c.category, client: s(c.client), project_name: s(c.projectName),
+      total_amount: n(c.totalAmount), paid_amount: n(c.paidAmount), balance: 0, tax_invoice_issued: n(c.taxInvoiceIssued), tax_invoice_pending: n(c.taxInvoicePending), product_cost: n(c.productCost), product_cost_note: c.productCostNote || null,
+      subcontractor: s(c.subcontractor), subcontract_amount: n(c.subcontractAmount), subcontract_paid: n(c.subcontractPaid), subcontract_balance: 0, incidental: n(c.incidental), sales_cost: n(c.salesCost),
+      profit_manual: n(c.profit) && !n(c.productCost) && !n(c.subcontractAmount) && !n(c.incidental) && !n(c.salesCost) ? n(c.profit) : null, status: c.status,
+      chk1: !!c.checks.배관, chk2: !!c.checks.실내기, chk3: !!c.checks.실외기, chk4: !!c.checks.시운전, chk5: !!c.checks.인수인계, note: s(c.note), drawing: s(c.drawing), site_info: s(c.siteInfo), manager: c.manager, manager_no: n(c.managerNo), check_dates: c.checkDates || {} }));
+    const list = {}; boot.expenseHistory.forEach(h => (list[h.docNo] = list[h.docNo] || []).push(h));
+    const payments = [], expense_log = [], contract_items = [], expense_corrections = [];
+    boot.contracts.forEach(c => { const r = by[c.no];
+      r.payments.payments.forEach(p => payments.push({ no: p.no, contract_uid: c.no, round_no: p.roundNo, payment_date: day(p.paymentDate), amount: p.amount, method: s(p.method), note: s(p.note), created_at: p.createdAt || NOW(), created_by: s(p.createdBy) }));
+      r.expenseByContract.history.forEach(h => { const L = list[h.docNo] || [], k = Math.max(0, L.findIndex(x => x.site === c.projectName)), g = L.splice(k, 1)[0]; if (!g) throw new Error('지출품의서 ' + h.docNo + ' 의 기본 정보를 찾지 못했습니다.');
+        const d = { ...pick(h, ['note', 'subBizNo', 'subCeo', 'subManager', 'subManagerTel', 'subBank', 'subAccount', 'subHolder', 'subAddress', 'companyName', 'productVendorName', 'commissionVendorName', 'etcVendorName']),
+          includeInstall: h.includeInstall, includeProduct: h.includeProduct, includeCommission: h.includeCommission, includeEtc: h.includeEtc, docCategory: h.docCategory, catNotes: h.catNotes || {}, productSummary: h.productSummary || null, snapshot: h.snapshot || null, manual: !!h.manual };
+        ['productItems', 'installItems', 'expenseItems', 'commissionItems'].forEach(x => { d[x] = JSON.parse(h[x + '_JSON'] || '[]'); });
+        if (h.productAmount !== undefined) d.productAmount = h.productAmount; if (h.commissionAmount !== undefined) d.commission = h.commissionAmount; if (h.etcAmount !== undefined) d.etcCost = h.etcAmount;
+        expense_log.push({ no: h.no, doc_no: s(h.docNo), doc_date: day(h.docDate), site: s(g.site), client: s(g.client), subcontractor: s(h.subcontractor), amount: n(h.amount), prev_progress: n(h.prevProgress), total_progress: n(h.totalProgress), contract_amount: n(g.contractAmount), balance: n(g.balance), author: s(h.author),
+          status: h.status === 'active' ? '정상' : '취소됨', pdf_link: s(h.pdfLink), file_id: '', contract_uid: c.no, round_no: n(h.roundNo), saved_at: NOW(), detail: d }); });
+      (r.expenseByContract.corrections || []).slice().reverse().forEach(k => expense_corrections.push({ at: NOW().slice(0, 4) + '-' + s(k.at).replace('.', '-').replace(' ', 'T') + ':00+09:00', contract_uid: c.no, category: k.category, round_no: n(k.roundNo), kind: k.kind, expense_no: k.no || null, before_amount: n(k.beforeAmount), after_amount: n(k.afterAmount), before_date: day(k.beforeDate), after_date: day(k.afterDate), reason: s(k.reason), by_name: s(k.by) }));
+      Object.entries(r.contractItems.items || {}).forEach(([kind, data]) => contract_items.push({ contract_uid: c.no, kind, data, saved_at: stamp((r.contractItems.savedAt || {})[kind]), saved_by: '' })); });
+    return { contracts, payments, expense_log, contract_items, expense_corrections,
+      contract_cancels: boot.contracts.filter(c => c.status === '취소').map(c => ({ contract_uid: c.no, cancel_date: day((c.cancelInfo || {}).date), reason: s((c.cancelInfo || {}).reason), by_name: s((c.cancelInfo || {}).by), at: stamp((c.cancelInfo || {}).at), prev_status: '' })),
+      clients: boot.clients.map(c => ({ biz_no: s(c.bizNo), name: s(c.name), ceo: s(c.ceo), address: s(c.address), biz_type: s(c.bizType), biz_item: s(c.bizItem), category: s(c.category), recent_project: s(c.recentProject), registry_url: s(c.registryUrl), reg_date: day(c.regDate), updated_on: day(c.updatedAt), tel: s(c.tel) })),
+      subcontractors: boot.subcontractors.map(c => ({ biz_no: s(c.bizNo), ...pick(c, ['name', 'ceo', 'tel', 'manager', 'address', 'bank', 'account', 'holder']) })),
+      change_log: log.slice().reverse().map(l => ({ at: stamp(l.time), who: '', contract_uid: Number((s(l.target).match(/^(?:#|계약 )(\d+)/) || [])[1]) || null, category: s(l.category), target: s(l.target), summary: s(l.summary), changes: [] })) };
+  }
   root.parseWorkbook = parseWorkbook;
+  root.rowsFromSite = rowsFromSite;
 })(typeof window === 'undefined' ? globalThis : window);
