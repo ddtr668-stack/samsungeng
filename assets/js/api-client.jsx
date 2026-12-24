@@ -5,8 +5,10 @@
 ═══════════════════════════════════════════════════════════════ */
 
 const API_URL_KEY = 'hb.apiUrl';
-const API_CACHE_KEY = 'hb.dataCache';
-const API_CACHE_TS_KEY = 'hb.dataCacheTs';
+// 시범 연결(Supabase)의 저장 데이터·로그인은 지금 사이트 것과 섞이지 않도록 따로 보관
+const DB_SUFFIX = usesSupabase() ? '.sb' : '';
+const API_CACHE_KEY = 'hb.dataCache' + DB_SUFFIX;
+const API_CACHE_TS_KEY = 'hb.dataCacheTs' + DB_SUFFIX;
 const SHEET_URL_KEY = 'hb.sheetUrl';
 const SHEET_NAME_KEY = 'hb.sheetName';
 
@@ -33,7 +35,7 @@ const setApiUrl = (url) => {
   if (trimmed) localStorage.setItem(API_URL_KEY, trimmed);
   else localStorage.removeItem(API_URL_KEY);
 };
-const hasApiUrl = () => !!getApiUrl();
+const hasApiUrl = () => usesSupabase() || !!getApiUrl();
 // 화면 표시용 짧은 주소: …/s/AKfycbz0Lw…71MQ/exec → 'AKfycbz0Lw…ld71MQ'
 const shortApiUrl = (u) => { const m = String(u || '').match(/\/s\/([^/]+)\/exec/); return m ? (m[1].slice(0, 10) + '…' + m[1].slice(-6)) : String(u || ''); };
 
@@ -52,8 +54,8 @@ const setSheetName = (name) => {
 };
 
 // ─── 로그인 토큰 ───
-const AUTH_TOKEN_KEY = 'hb.authToken';
-const AUTH_USER_KEY = 'hb.authUser';
+const AUTH_TOKEN_KEY = 'hb.authToken' + DB_SUFFIX;
+const AUTH_USER_KEY = 'hb.authUser' + DB_SUFFIX;
 // 로그인 토큰은 이 탭에서만 유지(sessionStorage) → 브라우저를 새로 열면 로그인 화면부터. 새로고침은 로그인 유지.
 try { localStorage.removeItem(AUTH_TOKEN_KEY); } catch (e) { /* 예전에 남아 있던 토큰 삭제 */ }
 const getAuthToken = () => { try { return sessionStorage.getItem(AUTH_TOKEN_KEY) || ''; } catch { return ''; } };
@@ -99,8 +101,36 @@ async function pushAppSettings(fields) {
   return apiFetch('saveAppSettings', { method:'POST', body:{ settings } });
 }
 
+// ─── Supabase 로 보내기 (오류·로그인 만료 처리는 아래 apiFetch 와 같게) ───
+async function apiFetchSupabase(route, opts) {
+  const token = getAuthToken();
+  const ctrl = opts.timeoutMs && typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), opts.timeoutMs) : null;
+  try {
+    const data = await supabaseRequest(route, opts, ctrl ? ctrl.signal : undefined);
+    if (!data || data.ok === false) {
+      const err = new Error((data && data.error) || '알 수 없는 오류');
+      err.code = data && data.code;
+      throw err;
+    }
+    return data;
+  } catch (e) {
+    if (ctrl && ctrl.signal.aborted) {
+      const err = new Error(`서버 응답이 ${Math.round(opts.timeoutMs / 1000)}초 넘게 없습니다.`);
+      err.code = 'TIMEOUT';
+      throw err;
+    }
+    if (e.code === 'AUTH_REQUIRED' && token && token === getAuthToken()) {
+      setAuth(null, null);
+      window.dispatchEvent(new Event('hb:auth-required'));
+    }
+    throw e;
+  } finally { if (timer) clearTimeout(timer); }
+}
+
 // ─── 저수준 fetch ───
 async function apiFetch(route, opts = {}) {
+  if (usesSupabase()) return apiFetchSupabase(route, opts);
   const url = getApiUrl();
   if (!url) throw new Error('API URL이 설정되지 않았습니다. 설정 화면에서 GAS 웹앱 URL을 등록해주세요.');
 
@@ -202,6 +232,7 @@ const api = {
   signup: (form) => apiFetch('signup', { method:'POST', body: form }),
   me: () => apiFetch('me'),
   listUsers: () => apiFetch('users'),
+  addUser: (user) => apiFetch('addUser', { method:'POST', body: user }),   // Supabase 에서만
   updateUser: (id, patch) => apiFetch('updateUser', { method:'POST', body:{ id, patch } }),
   deleteUser: (id) => apiFetch('deleteUser', { method:'POST', body:{ id } }),
   async setManager(no, manager) {

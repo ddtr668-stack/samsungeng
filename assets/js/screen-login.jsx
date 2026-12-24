@@ -6,7 +6,7 @@ const LoginScreen = ({ onLoggedIn, notice: initialNotice }) => {
   const needUrl = !hasApiUrl();
   const [showUrl, setShowUrl] = useState(needUrl);
   const [serverUrl, setServerUrl] = useState(() => getApiUrl());
-  const [id, setId] = useState(() => (getAuthUser() && getAuthUser().id) || 'admin');
+  const [id, setId] = useState(() => (getAuthUser() && getAuthUser().id) || (usesSupabase() ? '' : 'admin'));
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -68,6 +68,7 @@ const LoginScreen = ({ onLoggedIn, notice: initialNotice }) => {
       window.startDriveLoginIfNeeded?.();
       onLoggedIn?.();
     } catch (err) {
+      if (usesSupabase()) { setError(err.message || '로그인 실패'); return; }
       const msg = err.code === 'UNKNOWN_ROUTE'
         ? 'Apps Script 에 로그인 기능(Auth.gs)이 아직 반영되지 않았습니다. 최신 코드를 붙여넣고 재배포해 주세요.'
         : err.message || '로그인 실패';
@@ -118,8 +119,8 @@ const LoginScreen = ({ onLoggedIn, notice: initialNotice }) => {
         {mode === 'login' ? (
           <>
             <div className="form-field full" style={{marginBottom:12}}>
-              <label>아이디</label>
-              <input type="text" value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoFocus={!needUrl}/>
+              <label>{usesSupabase() ? '이메일' : '아이디'}</label>
+              <input type={usesSupabase() ? 'email' : 'text'} value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoFocus={!needUrl}/>
             </div>
             <div className="form-field full">
               <label>비밀번호</label>
@@ -171,7 +172,9 @@ const LoginScreen = ({ onLoggedIn, notice: initialNotice }) => {
         )}
 
         <div style={{marginTop:14,textAlign:'center',fontSize:12.5,color:'var(--ink-3)'}}>
-          {mode === 'login'
+          {usesSupabase()
+            ? <>계정 등록과 비밀번호 초기화는 관리자에게 요청하세요.</>
+            : mode === 'login'
             ? <>계정이 없으신가요? <a href="#" onClick={e => { e.preventDefault(); setMode('signup'); setError(''); setNotice(''); }} style={{color:'var(--green-800)',fontWeight:700}}>회원가입</a></>
             : <a href="#" onClick={e => { e.preventDefault(); setMode('login'); setError(''); }} style={{color:'var(--green-800)',fontWeight:700}}>← 로그인으로</a>}
         </div>

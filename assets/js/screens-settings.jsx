@@ -28,7 +28,7 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
   const [restoringId, setRestoringId] = useState(null);
 
   const loadBackupInfo = async () => {
-    if (!hasApiUrl() || !isAdmin()) return;
+    if (!hasApiUrl() || !isAdmin() || usesSupabase()) return;
     setBackupLoading(true);
     try {
       const [s, l] = await Promise.all([apiClient.getBackupSettings(), apiClient.listBackups()]);
@@ -130,8 +130,9 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
   const [pwNew, setPwNew] = useState('');
   const [pwNew2, setPwNew2] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  const pwMin = usesSupabase() ? 8 : 6;
   const changePassword = async () => {
-    if (pwNew.length < 6) { toast?.('새 비밀번호는 6자 이상으로 해주세요', 'error'); return; }
+    if (pwNew.length < pwMin) { toast?.(`새 비밀번호는 ${pwMin}자 이상으로 해주세요`, 'error'); return; }
     if (pwNew !== pwNew2) { toast?.('새 비밀번호가 서로 다릅니다', 'error'); return; }
     setPwBusy(true);
     try {
@@ -192,14 +193,14 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
   // 내 계정 (비밀번호 변경)
   const accountCard = (
       <div className="card pad-lg">
-        <CardHead title="내 계정" sub={[me.name, me.dept, me.phone, me.id && `아이디 ${me.id}`, me.roleLabel && `권한 ${me.roleLabel}${me.ownOnly ? ' (본인 담당만)' : ''}`].filter(Boolean).join(' · ')}/>
+        <CardHead title="내 계정" sub={[me.name, me.dept, me.phone, me.id && `${usesSupabase() ? '이메일' : '아이디'} ${me.id}`, me.roleLabel && `권한 ${me.roleLabel}${me.ownOnly ? ' (본인 담당만)' : ''}`].filter(Boolean).join(' · ')}/>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(180px, 1fr))',gap:12,marginTop:6}}>
           <div className="form-field">
             <label>현재 비밀번호</label>
             <input type="password" value={pwCur} onChange={e => setPwCur(e.target.value)} autoComplete="current-password"/>
           </div>
           <div className="form-field">
-            <label>새 비밀번호 (6자 이상)</label>
+            <label>새 비밀번호 ({pwMin}자 이상)</label>
             <input type="password" value={pwNew} onChange={e => setPwNew(e.target.value)} autoComplete="new-password"/>
           </div>
           <div className="form-field">
@@ -469,8 +470,8 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
         </div>
       </div>
 
-      {/* 자동 백업(30일 보관) */}
-      <div className="card pad-lg">
+      {/* 자동 백업(30일 보관) — 구글 시트 연결에서만 */}
+      {!usesSupabase() && <div className="card pad-lg">
         <CardHead
           title="자동 백업 · 30일 보관"
           sub="선택한 시트를 매일 새벽 3시에 Google Drive에 스냅샷으로 저장하고, 필요하면 원하는 시점으로 되돌릴 수 있습니다"
@@ -538,7 +539,7 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
             </div>
           </>
         )}
-      </div>
+      </div>}
 
       <div className="card">
         <CardHead title="캐시 및 데이터 관리"/>
