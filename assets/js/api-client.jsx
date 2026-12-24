@@ -302,6 +302,8 @@ const api = {
   saveBackupSettings: (payload) => apiFetch('saveBackupSettings', { method:'POST', body: payload }),
   listBackups: () => apiFetch('backupList'),
   runBackupNow: () => apiFetch('runBackupNow', { method:'POST', body:{} }),
+  sheetBackup: () => apiFetch('sheetBackup'),               // 구글 시트 백업 상태 (Supabase 에서만)
+  connectSheetBackup: () => apiFetch('sheetBackupConnect', { method:'POST', body:{} }),
   restoreBackup: (payload) => apiFetch('restoreBackup', { method:'POST', body: payload }),
 };
 
