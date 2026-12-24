@@ -28,10 +28,11 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
   const [restoringId, setRestoringId] = useState(null);
 
   const loadBackupInfo = async () => {
-    if (!hasApiUrl() || !isAdmin() || usesSupabase()) return;
+    if (!hasApiUrl() || !isAdmin()) return;
     setBackupLoading(true);
     try {
-      const [s, l] = await Promise.all([apiClient.getBackupSettings(), apiClient.listBackups()]);
+      // Supabase 는 항목 선택 없이 전체를 백업 → 목록만
+      const [s, l] = await Promise.all([usesSupabase() ? {} : apiClient.getBackupSettings(), apiClient.listBackups()]);
       setBackupTargets(s.targets || []);
       setBackupSheets(s.settings?.sheets || {});
       setRetentionDays(s.settings?.retentionDays || 30);
@@ -470,11 +471,13 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
         </div>
       </div>
 
-      {/* 자동 백업(30일 보관) — 구글 시트 연결에서만 */}
-      {!usesSupabase() && <div className="card pad-lg">
+      {/* 자동 백업(30일 보관) */}
+      <div className="card pad-lg">
         <CardHead
           title="자동 백업 · 30일 보관"
-          sub="선택한 시트를 매일 새벽 3시에 Google Drive에 스냅샷으로 저장하고, 필요하면 원하는 시점으로 되돌릴 수 있습니다"
+          sub={usesSupabase()
+            ? '계약·수금·지출품의서·내역서·거래처·도급업체 전체를 매일 새벽 3시에 저장하고, 필요하면 원하는 시점으로 되돌릴 수 있습니다'
+            : '선택한 시트를 매일 새벽 3시에 Google Drive에 스냅샷으로 저장하고, 필요하면 원하는 시점으로 되돌릴 수 있습니다'}
         />
 
         {!hasApiUrl() ? (
@@ -483,6 +486,7 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
           </div>
         ) : (
           <>
+            {!usesSupabase() && <>
             <div style={{fontSize:12.5,fontWeight:700,color:'var(--ink-2)',marginBottom:10}}>백업할 항목 선택</div>
             <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px 16px',marginBottom:16}}>
               {backupTargets.map(t => (
@@ -499,12 +503,13 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
               <input type="number" min={1} max={365} value={retentionDays} onChange={e => setRetentionDays(e.target.value)} style={{fontSize:12.5}}/>
               <div className="hint">이 기간이 지난 백업은 자동으로 삭제됩니다. 기본 30일.</div>
             </div>
+            </>}
 
             <div className="hstack">
-              <button className="btn-primary" onClick={saveBackupSettings} disabled={backupSaving}>
+              {!usesSupabase() && <button className="btn-primary" onClick={saveBackupSettings} disabled={backupSaving}>
                 <Icon name="check" size={14} stroke={2.4}/>
                 {backupSaving ? '저장 중…' : '백업 설정 저장'}
-              </button>
+              </button>}
               <button className={'btn-ghost' + (runningBackup ? ' loading' : '')} onClick={runBackupNow} disabled={runningBackup}>
                 <Icon name="download" size={14} stroke={2}/>
                 {runningBackup ? '백업 중…' : '지금 백업 실행'}
@@ -539,7 +544,7 @@ const ScreenSettings = ({ data, onRefresh, onApiUpdated }) => {
             </div>
           </>
         )}
-      </div>}
+      </div>
 
       <div className="card">
         <CardHead title="캐시 및 데이터 관리"/>

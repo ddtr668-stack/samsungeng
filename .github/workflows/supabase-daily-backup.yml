@@ -1,0 +1,20 @@
+# 계약관리 새 DB(Supabase) 매일 백업 확인
+# 하루 4번 불러 오늘 백업이 없으면 만들게 함. 무료 요금제가 미사용으로 멈추는 것도 함께 막음
+# 실패하면 GitHub 가 저장소 주인에게 메일을 보냄 (DB 가 멈췄거나 백업이 안 된 것)
+name: supabase-daily-backup
+on:
+  schedule:
+    - cron: '17 1,7,13,19 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 오늘 백업 확인
+        run: |
+          curl -sS --fail-with-body --retry 4 --retry-all-errors --retry-delay 20 --max-time 60 \
+            -X POST "https://rttghdrdkdtuhoqwapxz.supabase.co/rest/v1/rpc/daily_backup" \
+            -H "apikey: sb_publishable_d3m2rNotuW3NWvpgnNpPMw_vAIiEoSI" -H "Content-Type: application/json" -d '{}' | tee out.json
+          grep -Eq '"ok": ?true' out.json
