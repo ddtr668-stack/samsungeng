@@ -6,4 +6,7 @@
 ═══════════════════════════════════════════════════════════════ */
 window.APP_CONFIG = {
   apiUrl: 'https://script.google.com/macros/s/AKfycbyJAyiQ4nDx9z5fF8fJf3hm6-H22OFnWpfq4Yu3zwcJdTvq8wCMp_HOI98AfU_iGWMy8w/exec',
+  // 데이터 저장소: 'sheet'(구글 시트) 또는 'supabase'. 전환 전까지 'sheet' — 시범은 주소 끝에 ?db=supabase
+  backend: 'sheet',
+  supabase: { url: 'https://rttghdrdkdtuhoqwapxz.supabase.co', key: 'sb_publishable_d3m2rNotuW3NWvpgnNpPMw_vAIiEoSI' },   // 공개용 키
 };
