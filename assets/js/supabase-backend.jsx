@@ -78,13 +78,14 @@ async function sbAuthed(path, opts) {
 const sbRoute = (route, body, signal) => sbAuthed('/rest/v1/rpc/site_api', { body: { p_route: route, p_body: body || {} }, signal });
 const sbCheck = (r) => { if (!r || r.ok === false) throw sbError((r && r.error) || '알 수 없는 오류', r && r.code); return r; };
 
-const SB_NOT_READY = ['backupSettings', 'saveBackupSettings', 'backupList', 'runBackupNow', 'restoreBackup', 'expensePdf', 'expensePdfHtml'];
+// PDF 는 브라우저가 직접 만듦 — 이 요청은 브라우저 변환이 실패했을 때만 옴
+const SB_NO_SERVER_PDF = ['expensePdf', 'expensePdfHtml'];
 
 // apiFetch 와 같은 요청 이름 → 같은 응답 모양
 async function supabaseRequest(route, opts, signal) {
   const body = { ...(opts.params || {}), ...(opts.body || {}) };
   if (route === 'ping') { await sbRoute('me', {}, signal); return { ok: true, version: 'Supabase' }; }
-  if (SB_NOT_READY.includes(route)) return { ok: false, code: 'NOT_READY', error: '시범 연결에서는 아직 쓸 수 없는 기능입니다.' };
+  if (SB_NO_SERVER_PDF.includes(route)) return { ok: false, code: 'NOT_READY', error: "PDF 변환 도구를 불러오지 못했습니다. 잠시 후 다시 하거나 [출력]을 누르고 프린터에서 'PDF로 저장'을 고르세요." };
 
   if (route === 'login') {
     const s = await sbCall('/auth/v1/token?grant_type=password', { body: { email: String(body.id || '').trim(), password: body.password }, signal });
