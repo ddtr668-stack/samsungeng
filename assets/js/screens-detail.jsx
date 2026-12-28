@@ -221,89 +221,41 @@ const InlineField = ({
 
 // ─── 컴팩트 KPI 카드 (인라인 편집 지원) ───
 const KpiCard = ({
-  field, label, dotColor, value, valColor, sub, readOnly,
+  field, label, value, valColor, sub, subLeft, readOnly,
   inlineField, inlineValue, setInlineValue, onEdit, onSave, onCancel, saving,
-  extraAction, // { label, icon, onClick, title, variant } · 편집 버튼 옆에 추가 액션 버튼
-              // variant: 'done'(✓ 지급완료·연초록 채움) · 'unpaid'(미지급·회색 테두리) · 'paying'(지급중·황동색 테두리) · 없음(초록 채움)
-  valueAside, // 금액 오른쪽에 붙는 작은 배지 (예: 설치비 도급업체명)
+  extraAction, // { label, onClick, title, variant } · 이름 옆 상태/동작 버튼
+              // variant: 'done'(✓ 지급완료) · 'unpaid'(미지급) · 'paying'(지급중) · 없음(초록 채움)
+  onOpen,      // 비용 카드: [수정] → 비용 수정 칸 열기
+  paidPct,     // 비용 카드: 지급 비율 막대 (0~1)
 }) => {
   const XA = {
-    done:   { bg:'var(--pos-soft, #E6F3EC)', fg:'var(--pos, #22A96A)', bd:'#C7E5D0' },
-    unpaid: { bg:'#fff', fg:'var(--ink-3, #6B7069)', bd:'var(--green-600, #2E6446)' },
-    paying: { bg:'#fff', fg:'var(--bronze-600, #A2762E)', bd:'var(--bronze-600, #A2762E)' },
-  }[extraAction && extraAction.variant] || { bg:'var(--pos, #22A96A)', fg:'#fff', bd:'var(--pos, #22A96A)' };
+    done:   { background:'var(--pos-soft)', color:'#24634A', borderColor:'#C7E5D0' },
+    unpaid: { background:'#fff', color:'var(--ink-3)', borderColor:'var(--ink-4)' },
+    paying: { background:'#fff', color:'var(--bronze-800)', borderColor:'var(--bronze-600)' },
+  }[extraAction && extraAction.variant] || { background:'var(--pos)', color:'#fff', borderColor:'var(--pos)' };
   // readOnly거나 field가 없으면 절대 편집 모드 진입 금지 (undefined===undefined 방지)
   const editing = !readOnly && !!field && inlineField === field;
+  const mayEdit = typeof canEdit !== 'function' || canEdit();
   return (
-    <div className="kpi tight kpi-mini" style={{position:'relative'}}>
-      <div className="label" style={{fontSize:11}}>
-        <span className="kdot" style={{background:dotColor}}></span>{label}
+    <div className="kpi tight kpi-mini kpi-half">
+      <div className="kh-top">
+        <div className="label">{label}</div>
+        {extraAction && !editing && <button type="button" className="kh-btn no-print" style={XA} onClick={extraAction.onClick} disabled={extraAction.disabled} title={extraAction.title || extraAction.label}>{extraAction.label}</button>}
+        {!editing && mayEdit && (onOpen || (!readOnly && field)) && <button type="button" className="kh-btn no-print" aria-label={label + ' 수정'} onClick={() => onOpen ? onOpen() : onEdit(field)}>수정</button>}
+        {!editing && <div className="val tnum" style={valColor ? {color:valColor} : undefined}>{fmtKRW(value)}<span className="unit" style={valColor ? {color:valColor} : undefined}>원</span></div>}
       </div>
       {editing ? (
-        <div style={{marginTop:6}}>
-          <input
-            className="tnum"
-            type="number"
-            value={inlineValue}
-            onChange={e => setInlineValue(e.target.value)}
-            onKeyDown={e => { if(e.key==='Enter') onSave(); if(e.key==='Escape') onCancel(); }}
-            autoFocus
-            style={{width:'100%',padding:'4px 6px',fontSize:15,fontWeight:800,border:'1.5px solid var(--green-600)',borderRadius:5,textAlign:'right',background:'#fff',color:'var(--green-800)',letterSpacing:'-0.02em'}}
-          />
-          <div style={{display:'flex',gap:4,marginTop:4}}>
-            <button onClick={onSave} disabled={saving} style={{flex:1,padding:'3px 6px',fontSize:10,fontWeight:700,background:'var(--green-800)',color:'#fff',border:0,borderRadius:4,cursor:saving?'wait':'pointer'}}>
-              {saving ? '저장중…' : '저장'}
-            </button>
-            <button onClick={onCancel} disabled={saving} style={{padding:'3px 8px',fontSize:10,background:'#fff',color:'var(--ink-3)',border:'1px solid var(--line)',borderRadius:4,cursor:'pointer'}}>취소</button>
-          </div>
+        <div style={{display:'flex',gap:4}}>
+          <input className="tnum" type="number" aria-label={label} value={inlineValue} onChange={e => setInlineValue(e.target.value)}
+            onKeyDown={e => { if(e.key==='Enter') onSave(); if(e.key==='Escape') onCancel(); }} autoFocus
+            style={{flex:1,minWidth:0,padding:'3px 6px',fontSize:15,fontWeight:800,border:'1.5px solid var(--green-600)',borderRadius:5,textAlign:'right',background:'#fff',color:'var(--green-800)'}}/>
+          <button type="button" className="kh-btn" style={{height:30,background:'var(--green-800)',color:'#fff'}} onClick={onSave} disabled={saving}>{saving ? '저장중…' : '저장'}</button>
+          <button type="button" className="kh-btn" style={{height:30}} onClick={onCancel} disabled={saving}>취소</button>
         </div>
-      ) : (
-        <>
-          <div style={{display:'flex',alignItems:'center',gap:8,marginTop:6,minWidth:0}}>
-            <div className="val tnum" style={{fontSize:18,color:valColor||'var(--ink-1)',marginTop:0,lineHeight:1.15,whiteSpace:'nowrap',flex:'none'}}>
-              {fmtKRW(value)}<span className="unit" style={{color:valColor||'var(--ink-3)'}}>원</span>
-            </div>
-            {valueAside && (
-              <span title={typeof valueAside === 'string' ? valueAside : undefined} style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:11,fontWeight:600,color:'var(--ink-2)',background:'var(--bg, #F5F4EE)',border:'1px solid var(--line)',borderRadius:5,padding:'1px 7px',lineHeight:'16px'}}>
-                {valueAside}
-              </span>
-            )}
-          </div>
-          <div style={{fontSize:10.5,color:'var(--ink-3)',marginTop:5,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{sub}</div>
-          <div className="no-print" style={{position:'absolute',top:8,right:8,display:'flex',gap:4,alignItems:'center'}}>
-          {!readOnly && field && (
-            <button
-              onClick={() => onEdit(field)}
-              title="값 편집"
-              className="no-print"
-              style={{width:22,height:22,padding:0,border:'1px solid var(--line)',borderRadius:5,background:'#fff',cursor:'pointer',display:'grid',placeItems:'center',color:'var(--ink-3)',opacity:0.6,transition:'opacity .15s'}}
-              onMouseEnter={e => e.currentTarget.style.opacity=1}
-              onMouseLeave={e => e.currentTarget.style.opacity=0.6}
-            >
-              <Icon name="edit" size={11} stroke={2}/>
-            </button>
-          )}
-          {extraAction && (
-            <button
-              onClick={extraAction.onClick}
-              disabled={extraAction.disabled}
-              title={extraAction.title || extraAction.label}
-              className="no-print"
-              style={{
-                height:22,
-                padding:'2px 8px',fontSize:10,fontWeight:700,
-                border:'1px solid ' + XA.bd, borderRadius:5,
-                background: XA.bg,
-                color: XA.fg,
-                cursor: extraAction.disabled ? 'wait' : 'pointer',
-                display:'inline-flex', alignItems:'center', gap:3,
-              }}>
-              {extraAction.icon}{extraAction.label}
-            </button>
-          )}
-          </div>
-        </>
-      )}
+      ) : (<>
+        {paidPct != null && <div className="kh-bar no-print" aria-hidden="true"><i style={{width: Math.min(100, Math.max(0, paidPct * 100)) + '%'}}/></div>}
+        <div className="kh-sub"><span title={typeof subLeft === 'string' ? subLeft : undefined}>{subLeft}</span><span>{sub}</span></div>
+      </>)}
     </div>
   );
 };
@@ -373,10 +325,6 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
   const [siteInfoModalOpen, setSiteInfoModalOpen] = useState(false);
   // 수금 관리 모달
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-  // 비고 · 메모 (직접 입력 · 자동 재조립 없음)
-  const [noteEditing, setNoteEditing] = useState(false);
-  const [noteDraft, setNoteDraft] = useState('');
-  const [noteSaving, setNoteSaving] = useState(false);
   // 계약 취소 (v3.50) — 행을 지우지 않고 진행상태만 '취소'
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -392,31 +340,22 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     setInlineField(null);
     setSiteInfoModalOpen(false);
     setPaymentModalOpen(false);
-    setNoteEditing(false);
-    setNoteDraft('');
     setCancelOpen(false);
   }, [contractNo]);
 
-  // ─── 제품대 지급 현황 (지급완료 버튼용 · 훅은 early return 앞에) ───
-  const PRODUCT_DONE_NOTE = '지급완료 처리';
-  const [productPay, setProductPay] = useState(null);   // { paid, record, hist, maxRound }
-  const loadProductPay = useCallback(async () => {
-    if (!baseContract?.no || typeof hasApiUrl !== 'function' || !hasApiUrl() || !apiClient.getContractItems) { setProductPay(null); return; }
-    try {
-      const [ci, eh] = await Promise.all([apiClient.getContractItems(baseContract.no), apiClient.expenseByContract(baseContract.no)]);
-      const v = (ci.items || {}).product;
-      const record = Array.isArray(v) ? { items: v } : (v || { items: [] });
-      const manual = record.history || [];
-      const hist = (eh.history || []).filter(h => h.status !== 'cancelled');
-      const bd = (h) => (window.expenseRoundBreakdown ? window.expenseRoundBreakdown(h).product : 0);
-      const paid = hist.reduce((sum, h) => sum + (bd(h) || 0), 0) + manual.reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
-      const maxRound = Math.max(0, ...hist.map(h => Number(h.roundNo) || 0), ...manual.map(m => Number(m.roundNo) || 0));
-      setProductPay({ paid: Math.round(paid), record, maxRound });
-    } catch (e) { setProductPay(null); }
+  // ─── 항목별 지급 현황 · 업체 (비용 카드와 비용 수정 칸 · 훅은 early return 앞에) ───
+  const [costPay, setCostPay] = useState(null);   // { product|install|etc|commission: { paid, record, vendor }, maxRound }
+  const [costSel, setCostSel] = useState(undefined);   // undefined=닫힘 · null=열림 · 'product' 등=세부 내역까지 열림
+  const costReq = useRef(0);
+  const reloadCostPay = useCallback(async () => {
+    const id = ++costReq.current;   // 다른 계약으로 옮긴 뒤 늦게 온 응답은 버림
+    if (!baseContract?.no || typeof hasApiUrl !== 'function' || !hasApiUrl()) { setCostPay(null); return; }
+    try { const r = await loadCostPay(baseContract.no); if (id === costReq.current) setCostPay(r); }
+    catch (e) { console.warn('[loadCostPay]', e); if (id === costReq.current) setCostPay(null); }
   }, [baseContract?.no]);
+  useEffect(() => { setCostPay(null); setCostSel(undefined); }, [baseContract?.no]);
   // 데이터 새로고침(지출품의서 저장 등) 때도 다시 계산
-  useEffect(() => { loadProductPay(); }, [loadProductPay, data]);
-  useEffect(() => { setProductPay(null); }, [baseContract?.no]);
+  useEffect(() => { reloadCostPay(); }, [reloadCostPay, data]);
 
   if (!baseContract) return (
     <>
@@ -508,42 +447,50 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     saveSubcontractPaid(amount, `지급액을 ${fmtKRW(amount)}원으로 변경했습니다`);
   };
 
-  // ─── 제품대 지급완료 (지출품의서 없이 별도로 지급한 경우) ───
-  // 남은 금액을 제품대 '수기 지급이력'(계약내역서 history)에 한 줄로 기록 → 지출품의서 누계·출력물도 100%
-  const productRemain = productPay ? Math.max(0, (c.productCost || 0) - productPay.paid) : null;
-  const productPaidDone = c.productCost > 0 && productPay && productRemain === 0;
-  const saveProductHistory = async (history, okMsg) => {
+  // ─── 제품대·기타경비·영업수수료 지급완료 (지출품의서 없이 별도로 지급한 경우) ───
+  // 남은 금액을 '수기 지급이력'(계약내역서 history)에 한 줄로 기록 → 지출품의서 누계·출력물도 100%
+  const savePayHistory = async (k, change, okMsg) => {
     setSaving(true);
     try {
-      const rec = { ...productPay.record, items: productPay.record.items || [], history };
-      await apiClient.saveContractItems(baseContract.no, 'product', rec);
+      const v = ((await apiClient.getContractItems(baseContract.no)).items || {})[k];
+      const rec = Array.isArray(v) ? { items: v } : (v || {});
+      await apiClient.saveContractItems(baseContract.no, k, { ...rec, items: rec.items || [], history: change(rec.history || []) });
       toast?.(okMsg, 'success');
-      await loadProductPay();
+      await reloadCostPay();
     } catch (e) {
       toast?.('저장 실패: ' + e.message, 'error');
     } finally { setSaving(false); }
   };
-  const markProductPaid = () => {
-    if (saving || !productPay) return;
-    const msg = `제품대 남은 금액 ${fmtKRW(productRemain)}원을 지급완료로 처리할까요?`
-      + `\n(지급 ${fmtKRW(productPay.paid)}원 → ${fmtKRW(c.productCost)}원 · 제품대 지급이력에 '${PRODUCT_DONE_NOTE}'로 기록)`;
-    if (!window.confirm(msg)) return;
-    const history = [...(productPay.record.history || []), {
-      roundNo: productPay.maxRound + 1, docDate: new Date().toISOString().slice(0, 10),
-      amount: productRemain, note: PRODUCT_DONE_NOTE + ' (별도 지급)',
-    }];
-    saveProductHistory(history, '제품대 지급완료 처리했습니다');
+  const markCostPaid = (k, name, total) => {
+    const p = costPay[k], remain = total - p.paid;
+    if (saving || !window.confirm(`${name} 남은 금액 ${fmtKRW(remain)}원을 지급완료로 처리할까요?\n(지급 ${fmtKRW(p.paid)}원 → ${fmtKRW(total)}원 · ${name} 지급이력에 '${COST_DONE_NOTE}'로 기록)`)) return;
+    savePayHistory(k, h => [...h, { roundNo: costPay.maxRound + 1, docDate: new Date().toISOString().slice(0, 10), amount: remain, note: COST_DONE_NOTE + ' (별도 지급)' }], `${name} 지급완료 처리했습니다`);
   };
-  const undoProductPaid = () => {
-    if (saving || !productPay) return;
-    const hist = productPay.record.history || [];
-    const keep = hist.filter(m => !String(m.note || '').startsWith(PRODUCT_DONE_NOTE));
-    if (keep.length === hist.length) {
-      toast?.('지출품의서·지급이력으로 전액 지급된 상태입니다. 지급이력은 지출품의서 창의 제품대 항목에서 고칠 수 있습니다.', 'default');
+  const undoCostPaid = (k, name) => {
+    if (saving) return;
+    const isDone = (m) => String(m.note || '').startsWith(COST_DONE_NOTE);
+    if (!(costPay[k].record.history || []).some(isDone)) {
+      toast?.(`지출품의서·지급이력으로 전액 지급된 상태입니다. 지급이력은 지출품의서 창의 ${name} 항목에서 고칠 수 있습니다.`, 'default');
       return;
     }
-    if (!window.confirm('제품대 지급완료 처리를 취소할까요? (지급완료로 기록한 줄만 지워집니다)')) return;
-    saveProductHistory(keep, '제품대 지급완료를 취소했습니다');
+    if (window.confirm(`${name} 지급완료 처리를 취소할까요? (지급완료로 기록한 줄만 지워집니다)`)) savePayHistory(k, h => h.filter(m => !isDone(m)), `${name} 지급완료를 취소했습니다`);
+  };
+  const costCard = ({ k, name, field }) => {
+    const total = Math.round(c[field] || 0), isSub = k === 'install';
+    const paid = isSub ? Math.round(c.subcontractPaid || 0) : (costPay ? costPay[k].paid : null);
+    const remain = Math.max(0, total - (paid || 0)), done = total > 0 && paid != null && remain === 0;
+    const vendor = isSub ? (c.subcontractor || '직시공') : ((costPay && costPay[k].vendor) || (k === 'product' && c.productCostNote ? '📎 ' + c.productCostNote : ''));
+    return (
+      <KpiCard key={k} label={name} value={total} subLeft={vendor}
+        paidPct={total > 0 ? (paid || 0) / total : 0}
+        sub={total <= 0 ? '미입력' : paid == null ? '' : <>지급 {fmtKRW(paid)} · 잔액 <b style={{color: remain ? 'var(--danger)' : undefined}}>{fmtKRW(remain)}</b></>}
+        onOpen={() => { setCostSel(k); setTimeout(() => document.querySelector('.cost-panel')?.scrollIntoView({ block:'nearest' }), 60); }}
+        extraAction={total > 0 && paid != null && (typeof canEdit !== 'function' || canEdit()) ? {
+          label: done ? '✓ 지급완료' : paid > 0 ? '지급중' : '미지급', variant: done ? 'done' : paid > 0 ? 'paying' : 'unpaid', disabled: saving,
+          title: done ? '지급완료 처리됨 · 누르면 취소합니다' : `누르면 ${name} 남은 금액을 지급완료로 처리 (다른 경로로 지급한 경우 · 지출품의서 누계에도 반영)`,
+          onClick: isSub ? (done ? undoSubcontractPaid : markSubcontractPaid) : done ? () => undoCostPaid(k, name) : () => markCostPaid(k, name, total),
+        } : null}/>
+    );
   };
 
   // 해당 거래처의 다른 계약
@@ -571,7 +518,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
   const cancelLinked = [
     c.paidAmount > 0 && `수금 ${fmtKRW(c.paidAmount)}원`,
     c.subcontractPaid > 0 && `설치비 지급 ${fmtKRW(c.subcontractPaid)}원`,
-    productPay && productPay.paid > 0 && `제품대 지급 ${fmtKRW(productPay.paid)}원`,
+    ...COST_KINDS.filter(x => x.k !== 'install').map(x => costPay && costPay[x.k].paid > 0 && `${x.name} 지급 ${fmtKRW(costPay[x.k].paid)}원`),
     c.taxInvoiceIssued > 0 && `세금계산서 발행 ${fmtKRW(c.taxInvoiceIssued)}원`,
   ].filter(Boolean);
   const submitCancel = async () => {
@@ -743,40 +690,6 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     } finally {
       setSaving(false);
     }
-  };
-
-  // ─── 비고 · 메모 (직접 입력 · 저장) ───
-  // 자동으로 현장주소/담당자/도면 등을 조합해 넣지 않는다 — 사용자가 쓴 텍스트를 그대로 저장한다.
-  const startNoteEdit = () => {
-    setNoteDraft(c.note || '');
-    setNoteEditing(true);
-  };
-  const cancelNoteEdit = () => {
-    setNoteEditing(false);
-    setNoteDraft('');
-  };
-  const saveNote = async (valueOverride) => {
-    if (typeof hasApiUrl !== 'function' || !hasApiUrl()) {
-      toast?.('API URL이 설정되지 않았습니다', 'error');
-      return;
-    }
-    const value = valueOverride !== undefined ? valueOverride : noteDraft;
-    setNoteSaving(true);
-    try {
-      await apiClient.updateContract(baseContract.no, { note: value });
-      toast?.('비고 저장 완료', 'success');
-      setNoteEditing(false);
-      onUpdated?.();
-    } catch (e) {
-      toast?.('저장 실패: ' + (e.message || '알 수 없는 오류'), 'error');
-    } finally {
-      setNoteSaving(false);
-    }
-  };
-  const clearNote = () => {
-    if (!confirm('비고 내용을 모두 지우고 저장할까요? (되돌릴 수 없습니다)')) return;
-    setNoteDraft('');
-    saveNote('');
   };
 
   // ─── 제품대 엑셀 가져오기 ───
@@ -971,62 +884,12 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
         />
       </div>
 
-      {/* KPI · 비용 상세 (하단 4칸, 컴팩트) */}
-      <div className="kpis kpi-row kpi-compact" style={{gridTemplateColumns:'repeat(4,1fr)',marginTop:8}}>
-        <KpiCard
-          field="productCost" label="제품대 (장비대)" dotColor="#8f6d3a"
-          value={c.productCost}
-          sub={c.productCost > 0
-            ? (productPay
-                ? (productPaidDone ? '지급완료' : <>지급 {fmtKRW(productPay.paid)} · <b style={{color:'var(--danger)',fontWeight:800}}>잔액 {fmtKRW(productRemain)}</b></>)
-                : `총액 대비 ${fmtPct(c.totalAmount>0 ? c.productCost/c.totalAmount : 0)}`)
-            : (c.productCostNote ? `📎 ${c.productCostNote}` : '미입력')}
-          inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-          onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-          extraAction={c.productCost > 0 && productPay && (typeof canEdit !== 'function' || canEdit()) ? (productPaidDone ? {
-            label: '✓ 지급완료', variant: 'done', disabled: saving,
-            title: '지급완료 처리됨 · 누르면 지급완료 처리를 취소합니다',
-            onClick: undoProductPaid,
-          } : {
-            label: productPay.paid > 0 ? '지급중' : '미지급', variant: productPay.paid > 0 ? 'paying' : 'unpaid', disabled: saving,
-            title: '누르면 제품대 남은 금액을 지급완료로 처리 (다른 경로로 지급한 경우 · 지출품의서 누계에도 반영)',
-            onClick: markProductPaid,
-          }) : null}
-        />
-        <KpiCard
-          field="subcontractAmount" label="설치비 (도급비)" dotColor="#8f6d3a"
-          value={c.subcontractAmount}
-          valueAside={c.subcontractor || '직시공'}
-          sub={c.subcontractAmount > 0
-            ? (subPaidDone ? '지급완료' : <>지급 {fmtKRW(c.subcontractPaid || 0)} · <b style={{color:'var(--danger)',fontWeight:800}}>잔액 {fmtKRW(subRemain)}</b></>)
-            : '미입력'}
-          inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-          onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-          extraAction={c.subcontractAmount > 0 && (typeof canEdit !== 'function' || canEdit()) ? (subPaidDone ? {
-            label: '✓ 지급완료', variant: 'done', disabled: saving,
-            title: '지급완료 처리됨 · 누르면 지급액을 다시 입력할 수 있습니다',
-            onClick: undoSubcontractPaid,
-          } : {
-            label: (c.subcontractPaid || 0) > 0 ? '지급중' : '미지급', variant: (c.subcontractPaid || 0) > 0 ? 'paying' : 'unpaid', disabled: saving,
-            title: '누르면 도급비 전액을 지급완료로 처리 (지출·기성 관리에 정산완료로 표시)',
-            onClick: markSubcontractPaid,
-          }) : null}
-        />
-        <KpiCard
-          field="salesCost" label="영업 수수료" dotColor="#8f6d3a"
-          value={c.salesCost}
-          sub={c.salesCost > 0 ? `계약 대비 ${fmtPct(c.totalAmount>0 ? c.salesCost/c.totalAmount : 0)}` : '없음'}
-          inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-          onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-        />
-        <KpiCard
-          field="incidental" label="기타 경비" dotColor="#8f6d3a"
-          value={c.incidental}
-          sub={c.incidental > 0 ? '부대비용' : '없음'}
-          inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-          onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-        />
-      </div>
+      {/* KPI · 비용 상세 (하단 4칸) — [수정]을 누르면 아래에 비용 수정 칸이 열림 */}
+      <div className="kpis kpi-row kpi-compact" style={{gridTemplateColumns:'repeat(4,1fr)'}}>{COST_KINDS.map(costCard)}</div>
+      {costSel !== undefined && (costPay
+        ? <CostPanel key={baseContract.no} contract={c} pay={costPay} data={data} sel={costSel} onSel={setCostSel} onClose={() => setCostSel(undefined)}
+            onReload={reloadCostPay} onUpdated={onUpdated} onOpenExpense={onOpenExpense}/>
+        : <div className="card no-print" style={{padding:'14px 18px',marginBottom:12,fontSize:13}}>비용 자료를 불러오는 중입니다… <button type="button" className="btn-ghost" onClick={reloadCostPay}>다시 불러오기</button></div>)}
 
       {/* 진행률 바 (컴팩트) */}
       <div className="card progress-compact" style={{marginBottom:12,padding:'14px 18px'}}>
@@ -1344,41 +1207,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
             </div>
           )}
 
-          <div className="card">
-            <CardHead
-              title="비고 · 메모"
-              sub="자유롭게 입력해서 저장하는 메모입니다 (자동으로 채워지지 않습니다)"
-              right={!noteEditing && (
-                <div className="hstack no-print">
-                  {c.note && <button className="btn-ghost" onClick={clearNote} disabled={noteSaving}>지우기</button>}
-                  <button className="btn-ghost" onClick={startNoteEdit}><Icon name="edit" size={13} stroke={2}/>{c.note ? '수정' : '메모 추가'}</button>
-                </div>
-              )}
-            />
-            {noteEditing ? (
-              <div>
-                <textarea
-                  value={noteDraft}
-                  onChange={e => setNoteDraft(e.target.value)}
-                  autoFocus
-                  rows={6}
-                  placeholder="메모를 입력하세요 (예: 담당자 연락처, 현장 특이사항 등)"
-                  style={{width:'100%',padding:'10px 14px',fontSize:13,color:'var(--ink-2)',lineHeight:1.6,border:'1.5px solid var(--green-600)',borderRadius:9,background:'#fff',resize:'vertical',fontFamily:'inherit'}}
-                />
-                <div className="hstack" style={{marginTop:8}}>
-                  <button className="btn-primary" onClick={() => saveNote()} disabled={noteSaving}>
-                    <Icon name="check" size={14} stroke={2.4}/>
-                    {noteSaving ? '저장 중…' : '저장'}
-                  </button>
-                  <button className="btn-ghost" onClick={cancelNoteEdit} disabled={noteSaving}>취소</button>
-                </div>
-              </div>
-            ) : c.note ? (
-              <div style={{fontSize:13,color:'var(--ink-2)',lineHeight:1.6,padding:'10px 14px',background:'var(--surface-2)',borderRadius:9,border:'1px solid var(--line)',whiteSpace:'pre-wrap'}}>{c.note}</div>
-            ) : (
-              <div style={{fontSize:12.5,color:'var(--ink-4)',padding:'10px 14px'}}>등록된 메모가 없습니다. "메모 추가"를 눌러 입력하세요.</div>
-            )}
-          </div>
+          <NoteCard key={baseContract.no} contract={c} onUpdated={onUpdated}/>
         </div>
       </div>
 

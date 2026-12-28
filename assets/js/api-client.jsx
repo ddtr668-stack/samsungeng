@@ -292,6 +292,9 @@ const api = {
   getContractItems: (contractNo) => apiFetch('contractItems', { params: { contractNo } }),
   saveContractItems: (contractNo, kind, items) => apiFetch('saveContractItems', { method:'POST', body: { contractNo, kind, items } }),
   // 도급업체 신규 등록/정보 수정 저장 (도급업체 등록 시트 + 거래처관리 시트에 함께 반영)
+  notePhotos: (contractNo) => apiFetch('notePhotos', { params: { contractNo } }),   // Supabase 에서만
+  addNotePhoto: (contractNo, path) => apiFetch('addNotePhoto', { method:'POST', body: { contractNo, path } }),
+  deleteNotePhoto: (contractNo, path) => apiFetch('deleteNotePhoto', { method:'POST', body: { contractNo, path } }),
   saveSubcontractor: (payload) => apiFetch('saveSubcontractor', { method:'POST', body: payload }),
   // 거래처 정보 수정/신규 등록 저장 (거래처관리 시트에만 반영)
   saveClient: (payload) => apiFetch('saveClient', { method:'POST', body: payload }),

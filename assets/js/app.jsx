@@ -46,6 +46,7 @@ const App = () => {
   const [globalSearch, setGlobalSearch] = useState('');
   const [newContractOpen, setNewContractOpen] = useState(false);
   const [expenseContract, setExpenseContract] = useState(null);
+  const [expenseDraft, setExpenseDraft] = useState(null);   // 비용 수정에서 넘긴 이번 요청액·업체
   const [subcontractContract, setSubcontractContract] = useState(null);   // 설치도급계약서
   const [bulkExpenseOpen, setBulkExpenseOpen] = useState(false);
   // 설정 변경 시 사이드바 등 리렌더용 카운터
@@ -366,7 +367,7 @@ const App = () => {
               data={data}
               contractNo={route.contractNo}
               onBack={() => nav('contracts')}
-              onOpenExpense={(c) => setExpenseContract(c)}
+              onOpenExpense={(c, draft) => { setExpenseDraft(draft || null); setExpenseContract(c); }}
               onOpenSubcontract={(c) => setSubcontractContract(c)}
               onUpdated={softRefresh}
               onSelectContract={selectContract}
@@ -407,7 +408,8 @@ const App = () => {
           key={expenseContract.id ?? expenseContract.no}
           open={true}
           contract={expenseContract}
-          onClose={() => setExpenseContract(null)}
+          draft={expenseDraft}
+          onClose={() => { setExpenseContract(null); setExpenseDraft(null); }}
           data={data}
           onSaved={softRefresh}
         />

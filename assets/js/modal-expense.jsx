@@ -64,7 +64,7 @@ const _storeManager = (v) => { try { v ? localStorage.setItem(_managerKey(), v) 
 // 저장된(취소 안 된) 회차 중 가장 큰 번호 + 1
 const nextRoundNo = (hist) => (hist || []).filter(h => h.status !== 'cancelled').reduce((m, h) => Math.max(m, Number(h.roundNo) || 0), 0) + 1;
 
-const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
+const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
   // ─── 상태 ───
   const [form, setForm] = useState({
     manager: _loadManager(),
@@ -253,6 +253,19 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
     setEtcVendorName('');
     setOpenCat('install');
     setCorrections([]);
+    // 계약 화면의 '비용 수정'에서 넘어온 이번 요청액·업체로 채움
+    if (draft) {
+      const a = draft.amounts, v = draft.vendors;
+      const on = ['product','install','etc','commission'].filter(k => a[k] > 0);
+      setIncludeInstall(a.install > 0); setIncludeProduct(a.product > 0); setIncludeEtc(a.etc > 0); setIncludeCommission(a.commission > 0);
+      if (a.product > 0) setProductAmount(String(a.product));
+      if (a.etc > 0) setEtcAmount(String(a.etc));
+      if (a.commission > 0) setCommissionAmount(String(a.commission));
+      setProductVendorName(v.product); setEtcVendorName(v.etc); setCommissionVendorName(v.commission);
+      setDocCategory(on[0]); setOpenCat(on[0]);
+      setForm(f => ({ ...f, ...(a.install > 0 ? { requestAmount: a.install } : {}),
+        docSubject: on.map(k => ({ product:'제품대', install:'설치비', etc:'기타경비', commission:'영업수수료' }[k])).join('·') + ' 지급요청의 건' }));
+    }
   }, [open, contract?.no]);
 
   // 🆕 미리보기 모드 · body 클래스 토글 (early return 이전에 위치 · hooks 규칙)
@@ -310,6 +323,10 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
             return { roundNo: String(m.roundNo ?? ''), docDate: m.docDate || '', amount: m.amount === 0 || m.amount ? String(m.amount) : '', note: m.note || '' };
           });
         });
+        // 계약 화면에서 지정한 항목별 업체
+        if (saved.product && saved.product.vendor) setProductVendorName(saved.product.vendor);
+        if (saved.etc && saved.etc.vendor) setEtcVendorName(saved.etc.vendor);
+        if (saved.commission && saved.commission.vendor) setCommissionVendorName(saved.commission.vendor);
         setManualHist(hist);
         manualMaxRef.current = maxManual;
         if (maxManual) setForm(f => ({ ...f, paymentCount: String(Math.max(Number(f.paymentCount) || 1, maxManual + 1)) }));
@@ -1017,6 +1034,12 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved }) => {
         // 설치비 기성금액(누계) 계약 반영 + 대시보드 전체 새로고침은 기다리지 않고 뒤에서
         (async () => {
           const paid = hist ? await syncInstallPaid(hist) : null;
+          // 계약에 지정해 둔 항목별 업체를 이번 지출품의서에서 바꿨으면 계약 화면에도 맞춤
+          for (const [k, on, name] of [['product', includeProduct, productVendorName], ['etc', includeEtc, etcVendorName], ['commission', includeCommission, commissionVendorName]]) {
+            const rec = savedRecordsRef.current[k], nm = String(name || '').trim();
+            if (!on || !nm || !rec || !rec.vendor || rec.vendor === nm) continue;
+            try { const next = { ...rec, vendor: nm }; await apiClient.saveContractItems(contract.no, k, next); savedRecordsRef.current[k] = next; } catch (e) { console.warn('[업체 맞춤]', e); }
+          }
           if (paid != null) toast?.(`설치비 기성금액 ${paid.toLocaleString()}원 계약에 반영`, 'success');
           onSaved?.()?.catch?.(() => {});
         })();

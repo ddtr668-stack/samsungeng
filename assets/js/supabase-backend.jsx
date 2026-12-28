@@ -33,9 +33,10 @@ const SB_MESSAGES = {
 };
 
 async function sbCall(path, { method = 'POST', body, token, signal, keepalive } = {}) {
-  const headers = { apikey: SB_CONF.key, 'Content-Type': 'application/json' };
+  const file = body instanceof Blob;
+  const headers = { apikey: SB_CONF.key, 'Content-Type': file ? (body.type || 'image/jpeg') : 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
-  const res = await fetch(SB_CONF.url + path, { method, headers, signal, keepalive, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(SB_CONF.url + path, { method, headers, signal, keepalive, body: body === undefined ? undefined : file ? body : JSON.stringify(body) });
   const text = await res.text();
   let d = null;
   try { d = text ? JSON.parse(text) : null; } catch (e) { /* JSON 아님 */ }
@@ -124,19 +125,30 @@ async function supabaseRequest(route, opts, signal) {
   return sbRoute(route, body, signal);
 }
 
-// 시범 연결로 열린 탭이라는 표시 (지금 사이트와 헷갈리지 않도록)
+// ─── 메모 사진 (비공개 보관함 note-photos) ───
+async function notePhotoUrls(paths) {
+  const r = await sbAuthed('/storage/v1/object/sign/note-photos', { body: { expiresIn: 21600, paths } });
+  return Object.fromEntries(r.filter(x => x.signedURL).map(x => [x.path, SB_CONF.url + '/storage/v1' + x.signedURL]));
+}
+async function uploadNotePhoto(contractNo, blob) {
+  const id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
+  const path = `${contractNo}/${id}.${{ 'image/png':'png', 'image/webp':'webp' }[blob.type] || 'jpg'}`;
+  await sbAuthed('/storage/v1/object/note-photos/' + path, { body: blob });
+  return apiClient.addNotePhoto(contractNo, path);
+}
+async function deleteNotePhoto(contractNo, path) {
+  const r = await apiClient.deleteNotePhoto(contractNo, path);
+  await sbAuthed('/storage/v1/object/note-photos', { method: 'DELETE', body: { prefixes: [path] } }).catch(e => console.warn('[사진 파일 삭제]', e));
+  return r;
+}
+
+// 시범 중이라는 표시 (맨 위 얇은 줄)
 if (SB_MODE) {
   const bar = document.createElement('div');
   bar.className = 'no-print';
-  bar.setAttribute('role', 'status');
-  bar.style.cssText = 'background:#8A6A2F;color:#fff;font-size:12.5px;line-height:1.5;padding:7px 14px;text-align:center';
-  bar.append('시범 연결(Supabase)입니다. 여기서 입력한 내용은 지금 사이트에 반영되지 않습니다. ');
-  const a = document.createElement('a');
-  a.href = 'index.html?db=sheet';
-  a.textContent = '지금 사이트로 가기';
-  a.style.cssText = 'color:#fff;font-weight:700;text-decoration:underline';
-  bar.append(a);
+  bar.style.cssText = 'background:#7A5320;color:#fff;font-size:13px;font-weight:700;line-height:28px;text-align:center';
+  bar.textContent = '시범 중 · 슈파베이스';
   document.body.insertBefore(bar, document.body.firstChild);
 }
 
-Object.assign(window, { usesSupabase, supabaseRequest });
+Object.assign(window, { usesSupabase, supabaseRequest, notePhotoUrls, uploadNotePhoto, deleteNotePhoto });
