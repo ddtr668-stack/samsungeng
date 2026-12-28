@@ -19,6 +19,7 @@ const NewContractModal = ({ open, onClose, onCreated, data }) => {
     note: '',
   });
   const [saving, setSaving] = useState(false);
+  const [company, setCompany] = useState('');   // 업체 선택 창: 'client' | 'sub'
   const toast = useToast();
 
   useEffect(() => {
@@ -77,11 +78,14 @@ const NewContractModal = ({ open, onClose, onCreated, data }) => {
   };
 
   return (
+    <>
+    {open && company && <CompanyDialog data={data} kind={company} name={company === 'sub' ? form.subcontractor : form.client} current={{ client: form.client, sub: form.subcontractor }}
+      onPick={(k, v) => set(k === 'sub' ? 'subcontractor' : 'client', v.name)} onClose={() => setCompany('')} onUpdated={() => window.refreshData?.().catch(() => {})}/>}
     <Modal
       open={open}
       onClose={onClose}
       title="신규 계약 등록"
-      subtitle="구글 스프레드시트에 새 계약 행이 추가됩니다"
+      subtitle={usesSupabase() ? '새 DB에 계약이 추가됩니다' : '구글 스프레드시트에 새 계약 행이 추가됩니다'}
       footer={
         <>
           <button className="btn-ghost" onClick={onClose} disabled={saving}>취소</button>
@@ -107,7 +111,7 @@ const NewContractModal = ({ open, onClose, onCreated, data }) => {
         </div>
 
         <div className="form-field">
-          <label>거래처 *</label>
+          <div className="label-row"><label>거래처 *</label>{usesSupabase() && <button type="button" className="company-open" onClick={() => setCompany('client')}>업체 선택 · 등록증</button>}</div>
           <input
             list="client-list"
             value={form.client}
@@ -147,7 +151,7 @@ const NewContractModal = ({ open, onClose, onCreated, data }) => {
           <input className="tnum" type="number" value={form.productCost} onChange={e => set('productCost', e.target.value)}/>
         </div>
         <div className="form-field">
-          <label>도급업체</label>
+          <div className="label-row"><label>도급업체</label>{usesSupabase() && <button type="button" className="company-open" onClick={() => setCompany('sub')}>업체 선택 · 등록증</button>}</div>
           <input value={form.subcontractor} onChange={e => set('subcontractor', e.target.value)} placeholder="예: 금하공조"/>
         </div>
 
@@ -194,6 +198,7 @@ const NewContractModal = ({ open, onClose, onCreated, data }) => {
         </div>
       </div>
     </Modal>
+    </>
   );
 };
 

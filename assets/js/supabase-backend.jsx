@@ -130,12 +130,14 @@ async function notePhotoUrls(paths) {
   const r = await sbAuthed('/storage/v1/object/sign/note-photos', { body: { expiresIn: 21600, paths } });
   return Object.fromEntries(r.filter(x => x.signedURL).map(x => [x.path, SB_CONF.url + '/storage/v1' + x.signedURL]));
 }
-async function uploadNotePhoto(contractNo, blob) {
+// 보관함에 파일 하나 올리고 경로를 돌려줌 (folder: 계약 고유ID 또는 'cert' = 사업자등록증)
+async function uploadStored(folder, blob) {
   const id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
-  const path = `${contractNo}/${id}.${{ 'image/png':'png', 'image/webp':'webp' }[blob.type] || 'jpg'}`;
+  const path = `${folder}/${id}.${{ 'image/png':'png', 'image/webp':'webp', 'application/pdf':'pdf' }[blob.type] || 'jpg'}`;
   await sbAuthed('/storage/v1/object/note-photos/' + path, { body: blob });
-  return apiClient.addNotePhoto(contractNo, path);
+  return path;
 }
+const uploadNotePhoto = async (contractNo, blob) => apiClient.addNotePhoto(contractNo, await uploadStored(contractNo, blob));
 async function deleteNotePhoto(contractNo, path) {
   const r = await apiClient.deleteNotePhoto(contractNo, path);
   await sbAuthed('/storage/v1/object/note-photos', { method: 'DELETE', body: { prefixes: [path] } }).catch(e => console.warn('[사진 파일 삭제]', e));
@@ -151,4 +153,4 @@ if (SB_MODE) {
   document.body.insertBefore(bar, document.body.firstChild);
 }
 
-Object.assign(window, { usesSupabase, supabaseRequest, notePhotoUrls, uploadNotePhoto, deleteNotePhoto });
+Object.assign(window, { usesSupabase, supabaseRequest, notePhotoUrls, uploadStored, uploadNotePhoto, deleteNotePhoto });

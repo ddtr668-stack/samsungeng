@@ -28,13 +28,13 @@ var TABS = [
     ['total_amount', '총 계약금액', 'n'], ['paid_amount', '수금액', 'n'], ['balance', '잔금', 'n'], ['tax_invoice_issued', '세금계산서 발행', 'n'], ['tax_invoice_pending', '세금계산서 미발행', 'n'],
     ['product_cost', '제품대', 'n'], ['subcontractor', '도급업체'], ['subcontract_amount', '설치비', 'n'], ['subcontract_paid', '설치비 지급', 'n'], ['subcontract_balance', '설치비 잔액', 'n'],
     ['incidental', '기타경비', 'n'], ['sales_cost', '영업수수료', 'n'], ['profit', '이윤', 'n'], ['margin_rate', '마진율', 'p'], ['status', '진행상태'],
-    ['chk1', '배관', 'b'], ['chk2', '실내기', 'b'], ['chk3', '실외기', 'b'], ['chk4', '시운전', 'b'], ['chk5', '인수인계', 'b'], ['note', '비고'], ['drawing', '도면'], ['site_info', '현장정보'], ['manager', '담당자']] },
+    ['chk1', '배관', 'b'], ['chk2', '실내기', 'b'], ['chk3', '실외기', 'b'], ['chk4', '시운전', 'b'], ['chk5', '인수인계', 'b'], ['note', '비고'], ['drawing', '도면'], ['site_info', '현장정보'], ['manager', '담당자'], ['region', '지역']] },
   { name: '수금', table: 'payments', cols: [['no', '번호', 'n'], ['contract_uid', '계약 고유ID', 'n'], ['_project', '프로젝트'], ['round_no', '회차', 'n'], ['payment_date', '수금일'], ['amount', '수금액', 'n'], ['method', '방법'], ['note', '비고'], ['created_by', '입력자']] },
   { name: '지출품의서', table: 'expense_log', cols: [['no', '번호', 'n'], ['doc_no', '문서번호'], ['doc_date', '작성일'], ['contract_uid', '계약 고유ID', 'n'], ['site', '현장'], ['client', '거래처'], ['subcontractor', '업체'], ['round_no', '회차', 'n'],
     ['amount', '요청금액', 'n'], ['contract_amount', '계약금액', 'n'], ['balance', '잔액', 'n'], ['author', '작성자'], ['status', '상태'], ['pdf_link', 'PDF']] },
   { name: '내역서', table: 'contract_items', items: true, cols: [['contract_uid', '계약 고유ID', 'n'], ['_project', '프로젝트'], ['_kind', '구분'], ['_seq', '순번', 'n'], ['name', '품명'], ['_spec', '규격·모델'], ['unit', '단위'], ['qty', '수량', 'n'], ['unitPrice', '단가', 'n'], ['amount', '금액', 'n'], ['note', '비고']] },
   { name: '거래처', table: 'clients', cols: [['biz_no', '사업자번호'], ['name', '상호'], ['ceo', '대표자'], ['tel', '전화'], ['address', '주소'], ['biz_type', '업태'], ['biz_item', '종목'], ['category', '구분'], ['reg_date', '등록일'], ['updated_on', '수정일']] },
-  { name: '도급업체', table: 'subcontractors', cols: [['biz_no', '사업자번호'], ['name', '상호'], ['ceo', '대표자'], ['tel', '전화'], ['manager', '담당자'], ['address', '주소'], ['bank', '은행'], ['account', '계좌번호'], ['holder', '예금주']] },
+  { name: '도급업체', table: 'subcontractors', cols: [['biz_no', '사업자번호'], ['name', '상호'], ['ceo', '대표자'], ['tel', '전화'], ['manager', '담당자'], ['address', '주소'], ['bank', '은행'], ['account', '계좌번호'], ['holder', '예금주'], ['biz_type', '업태'], ['biz_item', '종목']] },
   { name: '계약취소', table: 'contract_cancels', cols: [['contract_uid', '계약 고유ID', 'n'], ['_project', '프로젝트'], ['cancel_date', '취소일'], ['reason', '사유'], ['by_name', '처리자'], ['prev_status', '취소 전 상태'], ['restored_by', '해제한 사람'], ['restored_at', '해제 시각']] },
   { name: '기성정정', table: 'expense_corrections', cols: [['at', '정정 시각'], ['contract_uid', '계약 고유ID', 'n'], ['_project', '프로젝트'], ['category', '항목'], ['round_no', '회차', 'n'], ['before_amount', '정정 전', 'n'], ['after_amount', '정정 후', 'n'], ['before_date', '전 지급일'], ['after_date', '후 지급일'], ['reason', '사유'], ['by_name', '처리자']] },
   { name: '변경이력', table: 'change_log', cols: [['at', '시각'], ['who', '사용자'], ['category', '구분'], ['target', '대상'], ['summary', '내용']] }
@@ -73,7 +73,7 @@ function dailyBackup() {
   } finally { lock.releaseLock(); }
 }
 
-// 메모 사진: 아직 복사하지 않은 것만 '메모 사진' 폴더로 (사이트에서 지운 사진도 백업에는 남음)
+// 메모 사진 · 사업자등록증: 아직 복사하지 않은 것만 '메모 사진' 폴더로 (사이트에서 지운 사진도 백업에는 남음)
 function backupPhotos_(folder) {
   var api = function (body) {
     var res = UrlFetchApp.fetch(DB_URL + '/functions/v1/photo-backup', { method: 'post', contentType: 'application/json', headers: { apikey: DB_PUBLIC_KEY }, payload: JSON.stringify(body), muteHttpExceptions: true });
@@ -86,7 +86,7 @@ function backupPhotos_(folder) {
   var it = folder.getFoldersByName('메모 사진'), dir = it.hasNext() ? it.next() : folder.createFolder('메모 사진');
   var have = {}, files = dir.getFiles();
   while (files.hasNext()) have[files.next().getName()] = true;
-  var fileName = function (p) { return '계약' + p.replace('/', '_'); };
+  var fileName = function (p) { return p.indexOf('cert/') === 0 ? '사업자등록증_' + p.slice(5) : '계약' + p.replace('/', '_'); };
   var todo = paths.filter(function (p) { return !have[fileName(p)]; }), start = Date.now();
   // 한 번 실행에 3분까지만. 남은 사진은 다음 날 이어서
   for (var i = 0; i < todo.length && Date.now() - start < 180000; i += 20) {

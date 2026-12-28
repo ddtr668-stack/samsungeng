@@ -56,12 +56,41 @@ const StatusMultiSelect = ({ value, onChange, cancelledCount }) => {
   );
 };
 
-const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew, managerOptions, viewManager, onManagerChange }) => {
+/* 지역 칸 (v3.58) — 누르면 바로 적고 Enter 로 저장 */
+const RegionCell = ({ contract: c, value, onSaved }) => {
+  const toast = useToast();
+  const [draft, setDraft] = useState(null);   // null = 보기
+  const [busy, setBusy] = useState(false);
+  const code = contractCode(c);
+  if (!canEdit()) return <span>{value || '—'}</span>;
+  const save = async () => {
+    const v = draft.trim();
+    if (v === value) { setDraft(null); return; }
+    setBusy(true);
+    try { await apiClient.updateContract(c.no, { region: v }); onSaved(c.no, v); setDraft(null); }
+    catch (e) { toast?.('지역 저장 실패: ' + (e.message || e), 'error'); }
+    finally { setBusy(false); }
+  };
+  return draft === null
+    ? <button type="button" className={'region-btn' + (value ? '' : ' empty')} aria-label={code + ' 지역 수정'} title={value} onClick={() => setDraft(value)}>{value || '지역 넣기'}</button>
+    : <div className="region-edit">
+        <input autoFocus list="region-list" maxLength={30} value={draft} disabled={busy} aria-label={code + ' 지역'} onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); if (e.key === 'Escape') setDraft(null); }}/>
+        <button type="button" disabled={busy} onClick={save}>저장</button>
+      </div>;
+};
+
+const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew, onUpdated, managerOptions, viewManager, onManagerChange }) => {
   const [search, setSearch] = useState(initialSearch);
   const [category, setCategory] = useState('all');
   const [statuses, setStatuses] = useState([]); // 선택한 진행 상태 (비어 있으면 전체)
   const [manager, setManager] = useState('all');
   const managers = useMemo(() => [...new Set(data.contracts.map(c => c.manager).filter(Boolean))].sort(), [data]);
+  const withRegion = usesSupabase();
+  const [region, setRegion] = useState('');            // '' 전체 · '-' 지역 없음
+  const [regionEdits, setRegionEdits] = useState({});  // 방금 저장한 지역 (전체 새로고침은 뒤에서 옴)
+  const regionOf = (c) => regionEdits[c.no] ?? c.region ?? '';
+  const saveRegion = (no, v) => { setRegionEdits(m => ({ ...m, [no]: v })); onUpdated?.(); };
   const [year, setYear] = useState('all');
   const [month, setMonth] = useState('all');
   const [sortKey, setSortKey] = useState('no');
@@ -96,9 +125,15 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
     if (month !== 'all' && !monthsInYear.includes(month)) setMonth('all');
   }, [year, monthsInYear, month]);
 
+  const regionStats = useMemo(() => {
+    const m = {};
+    baseList.forEach(c => { const r = regionOf(c); m[r] = (m[r] || 0) + 1; });
+    return { names: Object.keys(m).filter(Boolean).sort((a, b) => a.localeCompare(b, 'ko')), count: m };
+  }, [data, showCancelled, regionEdits]);
+
   // Filter
   const matchesSearch = (c, q) => {
-    const hay = `${c.sheetNo ?? c.no} ${c.projectName} ${c.client} ${c.category} ${c.subcontractor||''} ${c.manager||''} ${c.managerCode||''}`.toLowerCase();
+    const hay = `${c.sheetNo ?? c.no} ${c.projectName} ${c.client} ${c.category} ${c.subcontractor||''} ${c.manager||''} ${c.managerCode||''} ${regionOf(c)}`.toLowerCase();
     return hay.includes(q);
   };
   const filtered = useMemo(() => {
@@ -106,12 +141,13 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
       if (category !== 'all' && c.category !== category) return false;
       if (statuses.length && !showCancelled && !statuses.includes(c.status)) return false;
       if (manager !== 'all' && c.manager !== manager) return false;
+      if (region && (region === '-' ? regionOf(c) : regionOf(c) !== region)) return false;
       if (year !== 'all' && (!c.contractDate || !c.contractDate.startsWith(year))) return false;
       if (month !== 'all' && (!c.contractDate || c.contractDate.substring(5,7) !== month)) return false;
       if (search && !matchesSearch(c, search.toLowerCase())) return false;
       return true;
     });
-  }, [data, search, category, statuses, year, month, monthsInYear, manager]);
+  }, [data, search, category, statuses, year, month, monthsInYear, manager, region, regionEdits]);
 
   // 검색어에 걸리는 취소 계약이 숨어 있으면 안내 (예: 취소한 계약을 이름으로 찾을 때)
   const hiddenCancelHits = useMemo(() => {
@@ -158,11 +194,12 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
       `진행 상태 ${statuses.length ? statuses.join('·') : '전체'}`,
       year === 'all' ? '연도 전체' : `${year}년${month !== 'all' ? ' ' + parseInt(month) + '월' : ''}`,
       year === 'all' && month !== 'all' && `${parseInt(month)}월`,
+      region && `지역 ${region === '-' ? '없음' : region}`,
       search && `검색 "${search}"`,
       `정렬 ${XL_SORT[sortKey] || sortKey} ${sortDir === 'asc' ? '↑' : '↓'}`,
     ].filter(Boolean).join(' · ');
     setXlBusy(true);
-    try { await exportContractsXlsx({ rows: sorted, conditions: cond, manager: mgrName }); }
+    try { await exportContractsXlsx({ rows: withRegion ? sorted.map(c => ({ ...c, region: regionOf(c) })) : sorted, withRegion, conditions: cond, manager: mgrName }); }
     catch (e) { toast?.('엑셀 만들기 실패: ' + (e.message || e), 'error'); }
     finally { setXlBusy(false); }
   };
@@ -217,6 +254,13 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
 
           <StatusMultiSelect value={statuses} onChange={setStatuses} cancelledCount={cancelledList.length}/>
 
+          {withRegion && <select className="filter-select" aria-label="지역" value={region} onChange={e => setRegion(e.target.value)}>
+            <option value="">지역 · 전체</option>
+            {regionStats.names.map(r => <option key={r} value={r}>{r} {regionStats.count[r]}건</option>)}
+            {region && region !== '-' && !regionStats.count[region] && <option value={region}>{region} 0건</option>}
+            <option value="-">지역 없음 {regionStats.count[''] || 0}건</option>
+          </select>}
+
           <select className="filter-select" value={year} onChange={e => setYear(e.target.value)}>
             <option value="all">연도 · 전체</option>
             {years.map(y => <option key={y} value={y}>{y}년</option>)}
@@ -227,10 +271,10 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
             {monthsInYear.map(m => <option key={m} value={m}>{parseInt(m)}월</option>)}
           </select>
 
-          {(category !== 'all' || statuses.length > 0 || year !== 'all' || month !== 'all' || search) && (
+          {(category !== 'all' || statuses.length > 0 || year !== 'all' || month !== 'all' || region || search) && (
             <button
               className="chip"
-              onClick={() => { setCategory('all'); setStatuses([]); setYear('all'); setMonth('all'); setSearch(''); }}
+              onClick={() => { setCategory('all'); setStatuses([]); setYear('all'); setMonth('all'); setRegion(''); setSearch(''); }}
               style={{borderColor:'var(--bronze-500)',color:'var(--bronze-800)',fontWeight:600}}
             >
               필터 초기화 ×
@@ -253,6 +297,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
             <button type="button" onClick={() => setStatuses(['취소'])}>취소 계약 보기</button>
           </div>
         )}
+        <datalist id="region-list">{regionStats.names.map(r => <option key={r} value={r}/>)}</datalist>
         <div className="tbl-wrap">
           <table className="tbl contracts-tbl">
             <thead>
@@ -280,11 +325,12 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
                   진행률 <span className="sarr">{sortKey==='progress' ? (sortDir==='asc'?'▲':'▼') : '⇅'}</span>
                 </th>
                 <th className="center" style={{width:78}}>상태</th>
+                {withRegion && <th style={{width:112}}>지역</th>}
               </tr>
             </thead>
             <tbody>
               {paged.length === 0 && (
-                <tr><td colSpan="11" className="empty">
+                <tr><td colSpan={withRegion ? 12 : 11} className="empty">
                   <Icon name="search" size={32} stroke={1.4}/>
                   <div>{showCancelled ? '취소된 계약이 없습니다.' : '검색 조건에 맞는 계약이 없습니다.'}</div>
                 </td></tr>
@@ -313,6 +359,7 @@ const ScreenContracts = ({ data, onSelectContract, initialSearch = '', onOpenNew
                   </td>
                   <td className="center"><MiniProgress value={c.progress}/></td>
                   <td className="center"><StatusPill status={c.status}/></td>
+                  {withRegion && <td onClick={e => e.stopPropagation()} style={{cursor:'default'}}><RegionCell contract={c} value={regionOf(c)} onSaved={saveRegion}/></td>}
                 </tr>
               ))}
             </tbody>

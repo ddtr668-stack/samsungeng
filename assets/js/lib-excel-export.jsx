@@ -159,11 +159,11 @@ function _writeTable(ws, { startRow, cols, rows, totalLabel, totalLabelSpan = 1,
 // 계약 목록
 // rows: 화면에 보이는 순서(정렬·필터 적용된 sorted) · conditions: 조건 문장
 // ═══════════════════════════════════════════════════════════════
-async function exportContractsXlsx({ rows, conditions, manager }) {
+async function exportContractsXlsx({ rows, conditions, manager, withRegion }) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook(); wb.creator = XL_COMPANY;
   const ws = wb.addWorksheet('계약 목록');
-  const widths = [13, 8, 12, 22, 8, 44, 20, 16, 16, 16, 15, 8, 10, 9];
+  const widths = [13, 8, 12, 22, 8, 44, 20, 16, 16, 16, 15, 8, 10, 9, ...(withRegion ? [12] : [])];
   widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   const sum = (k) => rows.reduce((s, c) => s + (Number(c[k]) || 0), 0);
   _writeHeader(ws, {
@@ -193,6 +193,7 @@ async function exportContractsXlsx({ rows, conditions, manager }) {
       { header: '이익률', align: 'right', numFmt: '0.0%;[Red]-0.0%;"—"', get: c => c.totalAmount ? (Number(c.profit) || 0) / c.totalAmount : 0, style: () => ({ size: 9, color: XC.ink3 }) },
       { header: '진행률', align: 'right', numFmt: '0%', bar: XC.barGreen, get: c => Number(c.progress) || 0, style: () => ({ size: 9, color: XC.ink3 }) },
       { header: '상태', align: 'center', tag: 'status', get: c => c.status || '미진행' },
+      ...(withRegion ? [{ header: '지역', get: c => c.region || '' }] : []),
     ],
     extraTotals: (ws2, T, colL) => {
       const cell = ws2.getCell(T, 12);
