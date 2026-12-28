@@ -1381,6 +1381,26 @@ window.SectionHead = SectionHead;
 // 구성할 때 재사용할 수 있도록 window 로 노출.
 window.expenseRoundBreakdown = _roundBreakdown;
 
+// 내역 줄이 모두 비어 있는지
+window.expenseRowsBlank = (rows) => !(rows || []).some(x => x && (x.name || x.spec || x.item || Number(x.amount) || Number(x.unitPrice) || Number(x.qty)));
+// [내역 저장]을 하지 않은 계약: 지난 회차 품의서에 남은 내역을 항목별로 가장 최근 회차에서 찾음 (취소된 회차 제외)
+window.lastRoundItems = (history) => {
+  const list = (history || []).filter(h => h.status !== 'cancelled' && !h.manual)
+    .sort((a, b) => (Number(b.roundNo) - Number(a.roundNo)) || (Number(b.no) - Number(a.no)));
+  const out = {};
+  Object.entries({ product:'productItems_JSON', install:'installItems_JSON', etc:'expenseItems_JSON', commission:'commissionItems_JSON' }).forEach(([k, f]) => {
+    for (const h of list) {
+      let rows = [];
+      try { rows = JSON.parse(h[f] || '[]') || []; } catch (e) {}
+      if (window.expenseRowsBlank(rows)) continue;
+      const snap = h.snapshot || {};
+      out[k] = { items: rows, roundNo: h.roundNo, ...(k === 'product' ? { summary: h.productSummary || null } : {}), filename: snap[k + 'Filename'] || '' };
+      break;
+    }
+  });
+  return out;
+};
+
 // 계약에 입력된 도급업체명 → 등록업체(도급업체 시트/거래처관리, 사업자번호 보유) 자동 매칭
 window.matchSubcontractor = (data, raw) => {
   const txt = String(raw || '').replace(_telRe, '').trim();
