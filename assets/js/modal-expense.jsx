@@ -160,6 +160,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
 
   const [importing, setImporting] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [itemsReady, setItemsReady] = useState(false);   // 계약에 보관한 내역서 확인이 끝났는지
+  const roundFilledRef = useRef(false);                  // 지난 회차 내역 채우기는 창을 열 때 한 번만
   const [saving, setSaving] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -295,6 +297,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
   // ─── 계약별 저장된 내역서 불러오기 (새 지출품의서 · 아직 비어있는 표만 채움) ───
   useEffect(() => {
     if (!open || !contract?.no) return;
+    setItemsReady(false);
+    roundFilledRef.current = false;
     setItemsSavedAt({});
     setManualHist(EMPTY_HIST);
     setHistSavedAt({});
@@ -308,7 +312,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
         if (!alive) return;
         const saved = r.items || {};
         const rowsOf = (v) => Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
-        const isBlank = (rows) => !rows.some(x => x && (x.name || x.spec || x.item || Number(x.amount) || Number(x.unitPrice) || Number(x.qty)));
+        const isBlank = window.expenseRowsBlank;
         const cur = itemsRef.current;
         const loaded = [];
         // 저장된 레코드 보관 + 수기 지급이력 불러오기
@@ -347,7 +351,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
         setItemsSavedAt(r.savedAt || {});
         if (loaded.length) toast?.(`저장된 내역서 불러옴: ${loaded.join(' · ')}`, 'success');
       })
-      .catch(e => console.warn('[contractItems]', e));
+      .catch(e => console.warn('[contractItems]', e))
+      .finally(() => { if (alive) setItemsReady(true); });
     return () => { alive = false; };
   }, [open, contract?.no]);
 
@@ -467,6 +472,20 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
       .finally(() => { if (alive) setLoadingHistory(false); });
     return () => { alive = false; };
   }, [open, contract?.no]);
+
+  // ─── [내역 저장]을 하지 않은 항목은 지난 회차 품의서의 내역으로 채움 (비어 있는 표만) ───
+  useEffect(() => {
+    if (!open || !itemsReady || loadingHistory || roundFilledRef.current) return;
+    roundFilledRef.current = true;
+    if (selectedRound) return;
+    const last = window.lastRoundItems(expenseHistory), cur = itemsRef.current, done = [];
+    const fill = (k, label, put) => { if (last[k] && window.expenseRowsBlank(cur[k])) { put(last[k]); done.push(`${label}(${last[k].roundNo}차)`); } };
+    fill('product', '제품대', v => { setProductItems(v.items); setProductSummary(v.summary); setProductFilename(v.filename); });
+    fill('install', '설치비', v => { setInstallItems(v.items); setInstallFilename(v.filename); });
+    fill('etc', '기타경비', v => setEtcItems(v.items));
+    fill('commission', '영업수수료', v => setCommissionItems(v.items));
+    if (done.length) toast?.(`지난 회차 내역 불러옴: ${done.join(' · ')}`, 'success');
+  }, [open, itemsReady, loadingHistory, expenseHistory]);
 
   // ─── 이전 회차 선택 시 자동 복원 ───
   const handleRoundSelect = (roundKey) => {

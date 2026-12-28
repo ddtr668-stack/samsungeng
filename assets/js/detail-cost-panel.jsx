@@ -22,11 +22,13 @@ const loadCostPay = async (contractNo) => {
   const [ci, eh] = await Promise.all([apiClient.getContractItems(contractNo), apiClient.expenseByContract(contractNo)]);
   const hist = (eh.history || []).filter(h => h.status !== 'cancelled');
   const last = [...hist].sort((a, b) => (Number(a.roundNo) - Number(b.roundNo)) || (Number(a.no) - Number(b.no))).pop();
-  const out = {};
+  const out = {}, lastItems = window.lastRoundItems(eh.history);
   let maxRound = Math.max(0, ...hist.map(h => Number(h.roundNo) || 0));
   COST_KINDS.forEach(({ k }) => {
     const record = _costRecord((ci.items || {})[k]);
     const manual = record.history || [];
+    // 따로 저장한 내역이 없으면 지난 회차 품의서의 내역을 보여 줌
+    if (window.expenseRowsBlank(record.items) && lastItems[k]) { record.items = lastItems[k].items; if (lastItems[k].summary) record.summary = lastItems[k].summary; }
     manual.forEach(m => { maxRound = Math.max(maxRound, Number(m.roundNo) || 0); });
     const paid = hist.reduce((s, h) => s + (window.expenseRoundBreakdown(h)[k] || 0), 0) + manual.reduce((s, m) => s + (Number(m.amount) || 0), 0);
     const snap = (last && last.snapshot) || {};
