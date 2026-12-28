@@ -226,6 +226,7 @@ const KpiCard = ({
   extraAction, // { label, onClick, title, variant } · 이름 옆 상태/동작 버튼
               // variant: 'done'(✓ 지급완료) · 'unpaid'(미지급) · 'paying'(지급중) · 없음(초록 채움)
   onOpen,      // 비용 카드: [수정] → 비용 수정 칸 열기
+  paidPct,     // 비용 카드: 지급 비율 막대 (0~1)
 }) => {
   const XA = {
     done:   { background:'var(--pos-soft)', color:'#24634A', borderColor:'#C7E5D0' },
@@ -241,9 +242,8 @@ const KpiCard = ({
         <div className="label">{label}</div>
         {extraAction && !editing && <button type="button" className="kh-btn no-print" style={XA} onClick={extraAction.onClick} disabled={extraAction.disabled} title={extraAction.title || extraAction.label}>{extraAction.label}</button>}
         {!editing && mayEdit && (onOpen || (!readOnly && field)) && <button type="button" className="kh-btn no-print" aria-label={label + ' 수정'} onClick={() => onOpen ? onOpen() : onEdit(field)}>수정</button>}
-        {subLeft && <span className="who" title={subLeft}>{subLeft}</span>}
+        {!editing && <div className="val tnum" style={valColor ? {color:valColor} : undefined}>{fmtKRW(value)}<span className="unit" style={valColor ? {color:valColor} : undefined}>원</span></div>}
       </div>
-      {!editing && <div className="val tnum" style={valColor ? {color:valColor} : undefined}>{fmtKRW(value)}<span className="unit" style={valColor ? {color:valColor} : undefined}>원</span></div>}
       {editing ? (
         <div style={{display:'flex',gap:4}}>
           <input className="tnum" type="number" aria-label={label} value={inlineValue} onChange={e => setInlineValue(e.target.value)}
@@ -253,7 +253,8 @@ const KpiCard = ({
           <button type="button" className="kh-btn" style={{height:30}} onClick={onCancel} disabled={saving}>취소</button>
         </div>
       ) : (<>
-        <div className="kh-sub">{sub}</div>
+        {paidPct != null && <div className="kh-bar no-print" aria-hidden="true"><i style={{width: Math.min(100, Math.max(0, paidPct * 100)) + '%'}}/></div>}
+        <div className="kh-sub"><span title={typeof subLeft === 'string' ? subLeft : undefined}>{subLeft}</span><span>{sub}</span></div>
       </>)}
     </div>
   );
@@ -481,7 +482,8 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
     const vendor = isSub ? (c.subcontractor || '직시공') : ((costPay && costPay[k].vendor) || (k === 'product' && c.productCostNote ? '📎 ' + c.productCostNote : ''));
     return (
       <KpiCard key={k} label={name} value={total} subLeft={vendor}
-        sub={total <= 0 ? '미입력' : paid == null ? '' : <>지급 {fmtKRW(paid)}원 · 잔액 <b style={{color: remain ? 'var(--danger)' : undefined}}>{fmtKRW(remain)}원</b></>}
+        paidPct={total > 0 ? (paid || 0) / total : 0}
+        sub={total <= 0 ? '미입력' : paid == null ? '' : <>지급 {fmtKRW(paid)} · 잔액 <b style={{color: remain ? 'var(--danger)' : undefined}}>{fmtKRW(remain)}</b></>}
         onOpen={() => { setCostSel(k); setTimeout(() => document.querySelector('.cost-panel')?.scrollIntoView({ block:'nearest' }), 60); }}
         extraAction={total > 0 && paid != null && (typeof canEdit !== 'function' || canEdit()) ? {
           label: done ? '✓ 지급완료' : paid > 0 ? '지급중' : '미지급', variant: done ? 'done' : paid > 0 ? 'paying' : 'unpaid', disabled: saving,
@@ -863,7 +865,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
       )}
 
       {/* KPI · 수입 (상단 4칸, 컴팩트) */}
-      <div className="kpis kpi-row kpi-compact kpi-group" style={{gridTemplateColumns:'repeat(4,1fr)'}}>
+      <div className="kpis kpi-row kpi-compact" style={{gridTemplateColumns:'repeat(4,1fr)'}}>
         <KpiCard
           field="totalAmount" label="총 계약금" dotColor="var(--green-600)"
           value={c.totalAmount} sub="부가세 포함"
@@ -897,21 +899,21 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
       </div>
 
       {/* KPI · 비용 상세 (하단 4칸) — [수정]을 누르면 아래에 비용 수정 칸이 열림 */}
-      <div className="kpis kpi-row kpi-compact kpi-group" style={{gridTemplateColumns:'repeat(4,1fr)'}}>{COST_KINDS.map(costCard)}</div>
+      <div className="kpis kpi-row kpi-compact" style={{gridTemplateColumns:'repeat(4,1fr)'}}>{COST_KINDS.map(costCard)}</div>
       {costSel !== undefined && (costPay
         ? <CostPanel key={baseContract.no} contract={c} pay={costPay} data={data} sel={costSel} onSel={setCostSel} onClose={() => setCostSel(undefined)}
             onReload={reloadCostPay} onUpdated={onUpdated} onOpenExpense={onOpenExpense}/>
         : <div className="card no-print" style={{padding:'14px 18px',marginBottom:12,fontSize:13}}>비용 자료를 불러오는 중입니다… <button type="button" className="btn-ghost" onClick={reloadCostPay}>다시 불러오기</button></div>)}
 
       {/* 진행률 바 (컴팩트) */}
-      <div className="card progress-compact" style={{marginBottom:8,padding:'12px 20px'}}>
-        <div className="pg-head">
-          <div className="pg-title">
-            <div style={{fontSize:15,fontWeight:700,color:'var(--ink-1)',letterSpacing:'-0.02em',display:'flex',alignItems:'center',gap:8,whiteSpace:'nowrap'}}>
+      <div className="card progress-compact" style={{marginBottom:12,padding:'14px 18px'}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-end',marginBottom:8}}>
+          <div>
+            <div style={{fontSize:13,fontWeight:700,color:'var(--ink-1)',letterSpacing:'-0.02em',display:'flex',alignItems:'center',gap:8}}>
               공사 진행률
               {saving && <span style={{fontSize:11,fontWeight:500,color:'var(--ink-3)'}}>· 저장 중…</span>}
             </div>
-            <div style={{fontSize:12.5,color:'var(--ink-3)'}}>
+            <div style={{fontSize:11,color:'var(--ink-3)',marginTop:2}}>
               단계를 모두 선택한 뒤 저장 · 날짜를 안 고르면 저장한 날로 기록 · <b style={{color:'var(--ink-2)'}}>{doneCount}/5</b> 완료
             </div>
           </div>
@@ -925,7 +927,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
               </button>
             </div>
           )}
-          <div style={{fontSize:20,lineHeight:'24px',fontWeight:500,color:'var(--green-800)',letterSpacing:'-0.03em'}} className="tnum">
+          <div style={{fontSize:22,fontWeight:800,color:'var(--green-800)',letterSpacing:'-0.03em'}} className="tnum">
             {Math.round(c.progress * 100)}<span style={{fontSize:12,color:'var(--ink-3)',marginLeft:2}}>%</span>
           </div>
         </div>
@@ -936,14 +938,24 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
             const done = c.checks[k];
             const dateVal = localDates[k] || (changedKeys.includes(k) ? '' : (savedDates[k] || ''));
             return (
-              <div key={k} className={'pstep' + (done ? ' done' : '')}>
+              <div key={k} style={{display:'flex',flexDirection:'column',gap:4,minWidth:0}}>
               <button
                 type="button"
                 onClick={() => toggleCheck(k)}
                 disabled={saving}
                 className={`check ${done ? 'done' : ''}`}
+                style={{
+                  border:'1px solid ' + (done ? '#C9DFD1' : 'var(--line)'),
+                  background: done ? 'var(--pos-soft)' : 'var(--surface-2)',
+                  cursor: saving ? 'wait' : 'pointer',
+                  fontFamily:'inherit',
+                  transition:'all .15s',
+                  outline:'none',
+                }}
+                onMouseEnter={e => { if (!saving) e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 3px 8px rgba(20,25,20,.08)'; }}
+                onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = ''; }}
               >
-                <div className="cbox">{done ? <Icon name="check" size={11} stroke={3.4}/> : ''}</div>
+                <div className="cbox">{done ? <Icon name="check" size={16} stroke={2.6}/> : ''}</div>
                 <div className="clabel">{k}</div>
               </button>
               {done ? (
@@ -952,30 +964,53 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
                   onChange={e => setLocalDates(d => ({ ...d, [k]: e.target.value }))}
                   title={dateVal ? `${k} 완료일` : '비워두면 저장한 날짜로 기록됩니다'}
                   aria-label={`${k} 완료일`}
-                  className={localDates[k] && localDates[k] !== savedDates[k] ? 'edited' : ''}/>
-              ) : null}
+                  style={{width:'100%',minWidth:0,boxSizing:'border-box',padding:'4px 6px',fontSize:11.5,border:'1px solid ' + (localDates[k] && localDates[k] !== savedDates[k] ? 'var(--green-600)' : 'var(--line)'),borderRadius:6,background:'#fff',color: dateVal ? 'var(--ink-2)' : 'var(--ink-4)'}}/>
+              ) : (
+                <div style={{height:27}}/>
+              )}
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* 진행 타임라인 (한 줄) */}
-      <div className="card pl-card">
-        <div className="pl-title">진행 타임라인</div>
-        <div className="pl">
-          {[
-            { on: c.progress > 0, name: '계약 체결', sub: fmtDate(c.contractDate) },
-            { on: c.checks.배관 && c.checks.실내기 && c.checks.실외기, now: c.progress > 0, name: '착공 · 배관·실내기·실외기',
-              sub: ['배관','실내기','실외기'].every(k => c.checks[k]) ? (savedDates.실외기 ? fmtDate(savedDates.실외기) : '완료') : ['배관','실내기','실외기'].some(k => c.checks[k]) ? '진행 중' : '진행 전' },
-            { on: c.checks.시운전, now: c.checks.실외기, name: '시운전 및 검수', sub: c.checks.시운전 ? (savedDates.시운전 ? fmtDate(savedDates.시운전) : '검수 완료') : '대기' },
-            { on: c.checks.인수인계, now: c.checks.시운전, name: '준공 · 인수인계', sub: c.checks.인수인계 ? (savedDates.인수인계 ? fmtDate(savedDates.인수인계) : '완료') : '완료 전' },
-            { on: c.balance === 0, now: c.paidAmount > 0, name: '정산 · 잔금 수금', sub: c.balance === 0 ? '정산 완료' : `잔금 ${fmtKRW억(c.balance)} 필요` },
-          ].map(x => (
-            <div key={x.name} className={'pl-item' + (x.on ? ' done' : x.now ? ' now' : '')}>
-              <i aria-hidden="true"/><span><b>{x.name}</b><em>{x.sub}</em></span>
-            </div>
-          ))}
+      {/* 진행 타임라인 (공사 진행률 아래, 전체 폭, 가로 배치) */}
+      <div className="card" style={{marginBottom:12,padding:'16px 20px'}}>
+        <div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between',marginBottom:12}}>
+          <div style={{fontSize:13,fontWeight:700,color:'var(--ink-1)'}}>진행 타임라인</div>
+          <div style={{fontSize:11,color:'var(--ink-3)'}}>공정 단계별 이력</div>
+        </div>
+        <div className="timeline-h">
+          <div className={`tlh-item ${c.progress > 0 ? 'done' : ''}`}>
+            <div className="tlh-dot"></div>
+            <div className="tlh-date">{fmtDate(c.contractDate)}</div>
+            <div className="tlh-title">계약 체결</div>
+            <div className="tlh-desc">{c.category} · {fmtKRW억(c.totalAmount)}</div>
+          </div>
+          <div className={`tlh-item ${c.checks.배관 ? 'done' : c.progress > 0 ? 'now' : ''}`}>
+            <div className="tlh-dot"></div>
+            <div className="tlh-date">{savedDates.배관 ? `착공 · ${fmtDate(savedDates.배관)}` : '착공'}</div>
+            <div className="tlh-title">배관·실내기·실외기</div>
+            <div className="tlh-desc">{Object.entries(c.checks).slice(0,3).filter(([k,v])=>v).map(([k])=>k).join('·') || '진행 전'}</div>
+          </div>
+          <div className={`tlh-item ${c.checks.시운전 ? 'done' : c.checks.실외기 ? 'now' : ''}`}>
+            <div className="tlh-dot"></div>
+            <div className="tlh-date">{savedDates.시운전 ? `시운전 · ${fmtDate(savedDates.시운전)}` : '시운전'}</div>
+            <div className="tlh-title">시운전 및 검수</div>
+            <div className="tlh-desc">{c.checks.시운전 ? '검수 완료' : '대기'}</div>
+          </div>
+          <div className={`tlh-item ${c.checks.인수인계 ? 'done' : c.checks.시운전 ? 'now' : ''}`}>
+            <div className="tlh-dot"></div>
+            <div className="tlh-date">{savedDates.인수인계 ? `준공 · ${fmtDate(savedDates.인수인계)}` : '준공'}</div>
+            <div className="tlh-title">인수인계</div>
+            <div className="tlh-desc">{c.checks.인수인계 ? '완료' : '완료 전'}</div>
+          </div>
+          <div className={`tlh-item ${c.balance === 0 ? 'done' : c.paidAmount > 0 ? 'now' : ''}`}>
+            <div className="tlh-dot"></div>
+            <div className="tlh-date">정산</div>
+            <div className="tlh-title">잔금 수금</div>
+            <div className="tlh-desc">{c.balance === 0 ? '정산 완료' : `잔금 ${fmtKRW억(c.balance)} 필요`}</div>
+          </div>
         </div>
       </div>
 
