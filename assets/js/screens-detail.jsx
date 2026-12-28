@@ -925,7 +925,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
               </button>
             </div>
           )}
-          <div style={{fontSize:20,lineHeight:'24px',fontWeight:800,color:'var(--green-800)',letterSpacing:'-0.03em'}} className="tnum">
+          <div style={{fontSize:20,lineHeight:'24px',fontWeight:500,color:'var(--green-800)',letterSpacing:'-0.03em'}} className="tnum">
             {Math.round(c.progress * 100)}<span style={{fontSize:12,color:'var(--ink-3)',marginLeft:2}}>%</span>
           </div>
         </div>
