@@ -51,6 +51,7 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
   const [busy, setBusy] = useState('');
   const [list, setList] = useState(false);
   const [q, setQ] = useState('');
+  const [company, setCompany] = useState(false);
   const boxRef = useRef(null);
   useEffect(() => { setList(false); setQ(''); }, [sel]);
   const patch = (k, p) => setRows(r => ({ ...r, [k]: { ...r[k], ...(typeof p === 'function' ? p(r[k]) : p) } }));
@@ -193,6 +194,9 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
         <button type="button" className="btn-ghost" onClick={close} disabled={!!busy}>닫기</button>
       </div>
 
+      {company && cur && <CompanyDialog data={{ subcontractors: vendors }} kind="sub" kinds={['sub']} name={curRow.vendor.name} current={{ sub: curRow.vendor.name }} onClose={() => setCompany(false)} onUpdated={onUpdated}
+        onSaved={v => { setSavedV(l => [...l.filter(x => x.name !== v.name), v]); if (_sameName(v.name, curRow.vendor.name)) patch(cur.k, { vendor: _vendorOf(v) }); }}
+        onPick={(_, v) => patch(cur.k, { vendor: _vendorOf(v) })}/>}
       <datalist id="cost-vendors">{vendors.map((v, i) => v && v.name ? <option key={i} value={v.name}/> : null)}</datalist>
       <div className="cost-grid" role="table" aria-label="비용 항목">
         <div className="cost-row head" role="row">
@@ -234,6 +238,7 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
             <div className="cost-top">
               <span className="cost-hint" style={{marginLeft:0}}><b>업체 정보</b> · {{ empty:'업체를 불러오거나 새로 적어 주세요', new:'등록되지 않은 업체입니다. 저장하면 다음부터 불러올 수 있습니다', changed:'등록된 정보와 다릅니다', ok:'업체 목록에 있는 정보입니다' }[vst]}</span>
               <button type="button" className="btn-ghost" aria-expanded={list} onClick={() => { setList(!list); setQ(''); }}>업체 불러오기</button>
+              {usesSupabase() && <button type="button" className="btn-ghost" onClick={() => setCompany(true)}>사업자등록증</button>}
               {vst !== 'empty' && <button type="button" className={vst === 'ok' ? 'btn-ghost' : 'btn-primary'} disabled={!!busy || vst === 'ok'} onClick={() => saveVendor(cur.k)}>{{ new:'신규 업체로 저장', changed:'바뀐 정보 저장', ok:'등록된 업체' }[vst]}</button>}
             </div>
             {list && (
@@ -286,11 +291,11 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
 
 /* ─── 비고 · 메모 + 캡처 사진 ─── */
 // 글자가 읽히는 크기로 줄여 저장 (긴 쪽 1800px). 작은 캡처는 원본이 더 작으면 원본 그대로
-const shrinkImage = async (file) => {
+const shrinkImage = async (file, max = 1800) => {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('열 수 없는 사진 형식입니다')); i.src = url; });
-    const s = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(img.naturalWidth * s)); cv.height = Math.max(1, Math.round(img.naturalHeight * s));
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
@@ -397,4 +402,4 @@ const NoteCard = ({ contract: c, onUpdated }) => {
   );
 };
 
-Object.assign(window, { COST_KINDS, COST_DONE_NOTE, loadCostPay, CostPanel, NoteCard });
+Object.assign(window, { COST_KINDS, COST_DONE_NOTE, loadCostPay, CostPanel, NoteCard, shrinkImage });

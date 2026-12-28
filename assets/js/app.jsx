@@ -2,8 +2,8 @@
    앱 · 데이터 로딩 · 라우팅 · 모달 통합
 ═══════════════════════════════════════════════════════════════ */
 
-// ─── 자동 로그아웃: 10분 동안 사용하지 않으면 (마지막 사용 시각은 브라우저 탭끼리 공유) ───
-const IDLE_LIMIT_MS = 10 * 60 * 1000;
+// ─── 자동 로그아웃: 1시간 동안 사용하지 않으면 (마지막 사용 시각은 브라우저 탭끼리 공유) ───
+const IDLE_LIMIT_MS = 60 * 60 * 1000;
 const IDLE_WARN_MS = 60 * 1000;          // 로그아웃 1분 전 경고
 const LAST_ACTIVITY_KEY = 'hb.lastActivity';
 const getLastActivity = () => { try { return Number(localStorage.getItem(LAST_ACTIVITY_KEY)) || 0; } catch { return 0; } };
@@ -81,11 +81,11 @@ const App = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // 창을 닫아 둔 사이 10분이 지났으면 로그아웃된 상태로 시작
+      // 창을 닫아 둔 사이 1시간이 지났으면 로그아웃된 상태로 시작
       const last = getLastActivity();
       if (isLoggedIn() && last && Date.now() - last > IDLE_LIMIT_MS) {
         await apiClient.logout();
-        setLoginNotice('10분 동안 사용하지 않아 자동으로 로그아웃되었습니다.');
+        setLoginNotice('1시간 동안 사용하지 않아 자동으로 로그아웃되었습니다.');
       }
       // 지난번에 불러온 데이터가 있으면 먼저 보여주고, 최신 데이터는 뒤에서 교체
       const cached = cachedData();
@@ -129,7 +129,7 @@ const App = () => {
     setNeedLogin(true);
   }, []);
 
-  // 사용 감지 · 10분 무사용 시 자동 로그아웃
+  // 사용 감지 · 1시간 무사용 시 자동 로그아웃
   const loggedInView = !needLogin && !!data;
 
   useEffect(() => {
@@ -153,7 +153,7 @@ const App = () => {
       if (idle >= IDLE_LIMIT_MS) {
         clearInterval(timer);
         await apiClient.logout();
-        setLoginNotice('10분 동안 사용하지 않아 자동으로 로그아웃되었습니다.');
+        setLoginNotice('1시간 동안 사용하지 않아 자동으로 로그아웃되었습니다.');
         setData(null);
         setNeedLogin(true);
       } else if (idle >= IDLE_LIMIT_MS - IDLE_WARN_MS) {
@@ -360,7 +360,7 @@ const App = () => {
             <ScreenDashboard key={uiTick} data={data} onNav={nav} onSelectContract={selectContract} viewManager={activeManager} onManagerChange={setViewManager}/>
           )}
           {route.screen === 'contracts' && (
-            <ScreenContracts data={viewData} managerOptions={managerStats} viewManager={activeManager} onManagerChange={setViewManager} onSelectContract={selectContract} initialSearch={globalSearch} onOpenNew={() => setNewContractOpen(true)}/>
+            <ScreenContracts data={viewData} managerOptions={managerStats} viewManager={activeManager} onManagerChange={setViewManager} onSelectContract={selectContract} initialSearch={globalSearch} onOpenNew={() => setNewContractOpen(true)} onUpdated={softRefresh}/>
           )}
           {route.screen === 'detail' && (
             <ScreenDetail

@@ -368,8 +368,9 @@ async function pickFromDrive(opts) {
       ? new window.google.picker.DocsView(window.google.picker.ViewId.SPREADSHEETS)
           .setParent(options.folderId)
           .setIncludeFolders(false)
-      : new window.google.picker.View(window.google.picker.ViewId.SPREADSHEETS);
-    view.setMimeTypes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.google-apps.spreadsheet');
+      : new window.google.picker.View(options.mimeTypes ? window.google.picker.ViewId.DOCS : window.google.picker.ViewId.SPREADSHEETS);
+    if (options.mimeTypes) { view.setMimeTypes(options.mimeTypes); if (options.query) view.setQuery(options.query); }
+    else view.setMimeTypes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.google-apps.spreadsheet');
 
     // 업로드 뷰도 같은 폴더로 스코프 — 이 폴더가 비어 있어도 피커 안에서 바로
     // "업로드" 탭으로 새 엑셀 파일을 끌어다 놓으면 정확히 이 폴더에 저장된다.
@@ -421,7 +422,7 @@ async function pickFromDrive(opts) {
   const res = await driveFetch(downloadUrl);
   if (!res.ok) throw new Error('파일 다운로드 실패 (' + res.status + ')');
   const blob = await res.blob();
-  return { blob, filename, url: fileId.url || `https://drive.google.com/file/d/${fileId.id}/view` };
+  return { blob, filename, mimeType: fileId.mimeType, url: fileId.url || `https://drive.google.com/file/d/${fileId.id}/view` };
 }
 
 // ─── 로컬 파일 선택 ───

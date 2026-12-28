@@ -12,6 +12,7 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
   const toast = window.useToast ? window.useToast() : null;
 
   // 거래처별 계약 상세 정보 병합 (등록증 있는 경우) — 아래 useMemo 들보다 먼저 선언
+  const hasCert = (d) => !!(d && (d.certPath || d.registryUrl));
   const findDetail = (name) => data.clients.find(x => x.name === name);
 
   // 거래처관리 시트에 등록된 상세정보(사업자번호·주소)가 하나도 없으면 "이름만 있는" 거래처로 간주
@@ -52,7 +53,9 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
   const maxTop = Math.max(...top5.map(c => c.total));
 
   // ─── 거래처 정보 수정/신규 등록 ───
+  const [company, setCompany] = useState(null);   // 업체 정보 창 { kind, name } (Supabase)
   const openEditClient = (c) => {
+    if (usesSupabase()) { setCompany({ kind: 'client', name: c.name }); return; }
     const d = findDetail(c.name);
     setEditingClient({
       isNew: false,
@@ -61,6 +64,7 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
     });
   };
   const openNewClient = () => {
+    if (usesSupabase()) { setCompany({ kind: 'client', name: '' }); return; }
     setEditingClient({ isNew: true, name: '', bizNo: '', ceo: '', address: '', tel: '' });
   };
   const setClientField = (k, v) => setEditingClient(prev => ({ ...prev, [k]: v }));
@@ -89,7 +93,7 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
       <div className="page-head">
         <div>
           <h1>거래처 관리</h1>
-          <div className="page-sub">총 <b>{data.clientStats.length}개</b> 거래처 · 등록증 보유 <b>{data.clients.length}개</b></div>
+          <div className="page-sub">총 <b>{data.clientStats.length}개</b> 거래처 · 등록증 보유 <b>{usesSupabase() ? data.clients.filter(hasCert).length : data.clients.length}개</b></div>
         </div>
         <div className="hstack">
           <ManagerPicker managers={managerOptions} value={viewManager} onChange={onManagerChange}/>
@@ -97,6 +101,7 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
             ['거래처','사업자번호','대표자','주소','계약 건수','총 계약금','수금액','미수 잔금','구분'],
             sorted.map(c => { const d = findDetail(c.name) || {}; return [c.name, d.bizNo || '', d.ceo || '', d.address || '', c.count, c.total, c.paid, c.balance, (c.categories || []).join(' ')]; }))}>
             <Icon name="download" size={14}/>거래처 CSV</button>
+          {usesSupabase() && <button className="btn-ghost" onClick={() => setCompany({ kind: 'sub', name: '' })}>도급업체 정보</button>}
           <button className="btn-primary" onClick={openNewClient}><Icon name="plus" size={14} stroke={2.2}/>거래처 등록</button>
         </div>
       </div>
@@ -182,8 +187,8 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
                     <td className="right">{c.balance > 0 ? <Amt v={c.balance} className="neg"/> : <span className="amt mute">완결</span>}</td>
                     <td className="center">
                       <div className="row-act" style={{display:'inline-flex',justifyContent:'center',gap:4}}>
-                        {detail && (
-                          <button style={{background:'var(--green-50)',color:'var(--green-800)',border:'1px solid #D3DCD3'}} onClick={(e)=>e.stopPropagation()}><Icon name="file" size={11}/></button>
+                        {(usesSupabase() ? hasCert(detail) : detail) && (
+                          <button style={{background:'var(--green-50)',color:'var(--green-800)',border:'1px solid #D3DCD3'}} title="사업자등록증" aria-label={c.name + ' 사업자등록증'} onClick={(e) => { e.stopPropagation(); if (usesSupabase()) openEditClient(c); }}><Icon name="file" size={11}/></button>
                         )}
                         <button
                           title="거래처 정보 수정"
@@ -207,6 +212,8 @@ const ScreenClients = ({ data, onSelectContract, onUpdated, managerOptions, view
           </div>
         )}
       </div>
+
+      {company && <CompanyDialog data={data} kind={company.kind} name={company.name} current={{ client: company.kind === 'client' ? company.name : '' }} onClose={() => setCompany(null)} onUpdated={onUpdated}/>}
 
       {editingClient && (
         <div className="modal-backdrop" {...backdropClose(() => !saving && setEditingClient(null))}>
