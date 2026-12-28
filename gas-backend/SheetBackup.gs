@@ -67,9 +67,33 @@ function dailyBackup() {
     SpreadsheetApp.flush();
     // 다 쓴 뒤 줄 수 확인
     counts.forEach(function (c) { var n = Math.max(ss.getSheetByName(c[0]).getLastRow() - 1, 0); if (n !== c[1]) throw new Error(c[0] + ' 줄 수가 다릅니다: ' + c[1] + ' / ' + n); });
+    backupPhotos_(folder);
     callDb_({ p_key: BACKUP_KEY, p_done_url: 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/edit' });
     Logger.log('백업 완료: ' + ss.getUrl());
   } finally { lock.releaseLock(); }
+}
+
+// 메모 사진: 아직 복사하지 않은 것만 '메모 사진' 폴더로 (사이트에서 지운 사진도 백업에는 남음)
+function backupPhotos_(folder) {
+  var api = function (body) {
+    var res = UrlFetchApp.fetch(DB_URL + '/functions/v1/photo-backup', { method: 'post', contentType: 'application/json', headers: { apikey: DB_PUBLIC_KEY }, payload: JSON.stringify(body), muteHttpExceptions: true });
+    var r = res.getResponseCode() === 200 ? JSON.parse(res.getContentText()) : { error: '사진 백업 연결 실패 (HTTP ' + res.getResponseCode() + ')' };
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+  var paths = api({ key: BACKUP_KEY }).paths;
+  if (!paths.length) return;
+  var it = folder.getFoldersByName('메모 사진'), dir = it.hasNext() ? it.next() : folder.createFolder('메모 사진');
+  var have = {}, files = dir.getFiles();
+  while (files.hasNext()) have[files.next().getName()] = true;
+  var fileName = function (p) { return '계약' + p.replace('/', '_'); };
+  var todo = paths.filter(function (p) { return !have[fileName(p)]; }), start = Date.now();
+  // 한 번 실행에 3분까지만. 남은 사진은 다음 날 이어서
+  for (var i = 0; i < todo.length && Date.now() - start < 180000; i += 20) {
+    api({ key: BACKUP_KEY, want: todo.slice(i, i + 20) }).urls.forEach(function (u) {
+      dir.createFile(UrlFetchApp.fetch(u.url).getBlob().setName(fileName(u.path)));
+    });
+  }
 }
 
 function getFolder_() {
