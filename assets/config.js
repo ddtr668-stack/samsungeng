@@ -9,6 +9,6 @@ window.APP_CONFIG = {
   // 데이터 저장소: 'sheet'(구글 시트) 또는 'supabase'. 전환 전까지 'sheet' — 시범은 주소 끝에 ?db=supabase
   backend: 'sheet',
   supabase: { url: 'https://rttghdrdkdtuhoqwapxz.supabase.co', key: 'sb_publishable_d3m2rNotuW3NWvpgnNpPMw_vAIiEoSI' },   // 공개용 키
-  // 카카오톡 공유 (카카오디벨로퍼스 앱 '삼성이엔지'의 JavaScript 키 · 공개용, 등록한 사이트 주소에서만 동작)
-  kakaoJsKey: 'e60bac4d6a6cc1c4df3551d9524038eb',
+  // 카카오톡 공유 (카카오디벨로퍼스 앱 '삼성이엔지 도면공유'의 JavaScript 키 · 공개용, 등록한 사이트 주소에서만 동작)
+  kakaoJsKey: '9c15e7255dfebbde953b7f0b684d9256',
 };
