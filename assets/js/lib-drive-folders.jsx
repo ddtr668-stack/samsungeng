@@ -22,6 +22,22 @@ const SITE_CATEGORIES = [
   { key: 'receipts',  name: '증빙',              icon: '📎' },
 ];
 
+// ─── 폴더 표식 (Drive properties) · v3.63 ───
+// 폴더 이름을 바꿔도 어느 PC 에서나 같은 폴더를 찾도록 Drive 폴더 자체에 표식을 남김
+//   하위 폴더: hbCat = 카테고리 key  ·  프로젝트 폴더: hbC<계약 고유ID> = '1' (여러 계약이 함께 쓸 수 있음)
+// 표식이 없는 예전 폴더는 지금처럼 이름으로 찾음
+const contractFolderTag = (no) => 'hbC' + no;
+// 하위 폴더 목록 → { 기본 카테고리 이름: 폴더 } (표식이 있으면 표식 우선, 나머지는 이름 그대로)
+function mapCategoryFolders(folders) {
+  const map = {};
+  folders.forEach(f => { if (!f.properties?.hbCat) { const n = f.name.trim(); if (!map[n]) map[n] = f; } });
+  folders.forEach(f => {
+    const cat = f.properties?.hbCat && SITE_CATEGORIES.find(c => c.key === f.properties.hbCat);
+    if (cat) map[cat.name] = f;
+  });
+  return map;
+}
+
 // ─── 프로젝트 폴더명 생성 (계약일 + 프로젝트명) ───
 // 계약일 예: '2026-08-15' → '2026년 8월'
 // 최종: '2026년 8월 [탄소바우처]대진이엔지 냉난방기 공사'
@@ -358,7 +374,7 @@ async function driveListFolders(parentId) {
   do {
     const res = await window.gapi.client.drive.files.list({
       q: `'${parentId}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`,
-      fields: 'nextPageToken, files(id,name,webViewLink)',
+      fields: 'nextPageToken, files(id,name,webViewLink,properties)',
       pageSize: 1000,
       orderBy: 'name',
       pageToken,
@@ -378,11 +394,11 @@ async function listRootFolders(force) {
   return list;
 }
 
-// 기억해 둔 폴더가 아직 쓸 수 있는지 (지워지거나 휴지통이면 false)
+// 기억해 둔 폴더가 아직 쓸 수 있는지 (지워지거나 휴지통이면 false, 살아 있으면 지금 이름이 담긴 폴더)
 async function driveFolderAlive(id) {
   try {
-    const res = await window.gapi.client.drive.files.get({ fileId: id, fields: 'id,trashed' });
-    return !!res.result && !res.result.trashed;
+    const res = await window.gapi.client.drive.files.get({ fileId: id, fields: 'id,name,webViewLink,trashed,properties' });
+    return res.result && !res.result.trashed ? res.result : false;
   } catch (e) { return false; }
 }
 
@@ -393,19 +409,23 @@ async function resolveProjectFolder(contract, { create = false, verify = true } 
   const expected = buildProjectFolderName(contract);
   const ids = getFolderIds(no);
   if (ids?.project?.id && ids.name === expected) {
-    if (!verify || await driveFolderAlive(ids.project.id)) return ids.project;
+    if (!verify) return ids.project;
+    const live = await driveFolderAlive(ids.project.id);
+    if (live) return live;
     clearFolderIds(no);
     _rootFoldersMemo = null;
   }
   const matcher = makeFolderNameMatcher(contract);
+  const tag = contractFolderTag(no);
+  const findIn = (list) => list.find(f => f.properties?.[tag]) || (matcher ? list.find(f => matcher.test(f.name)) : null) || null;
   const roots = await listRootFolders();
-  let raw = matcher ? roots.find(f => matcher.test(f.name)) : null;
+  let raw = findIn(roots);
   if (!raw && create) {
     // 다른 사람이 방금 만들었을 수 있으니 목록을 새로 받아 한 번 더 확인
     const fresh = await listRootFolders(true);
-    raw = matcher ? fresh.find(f => matcher.test(f.name)) : null;
+    raw = findIn(fresh);
     if (!raw) {
-      raw = await driveCreateFolder(expected, DRIVE_ROOT_FOLDER_ID);
+      raw = await driveCreateFolder(expected, DRIVE_ROOT_FOLDER_ID, { [tag]: '1' });
       if (_rootFoldersMemo) _rootFoldersMemo.list.push(raw);
     }
   }
@@ -431,11 +451,9 @@ async function resolveCategoryFolder(contract, projectRaw, catName, { create = f
   const ids = getFolderIds(no) || { name: buildProjectFolderName(contract), project: projectRaw, cats: {} };
   const known = ids.project?.id === projectRaw.id ? (ids.cats || {})[catName] : null;
   if (known?.id && await driveFolderAlive(known.id)) return known;
-  const subs = await driveListFolders(projectRaw.id);
-  const cats = {};
-  subs.forEach(f => { cats[f.name.trim()] = f; });
+  const cats = mapCategoryFolders(await driveListFolders(projectRaw.id));
   let raw = cats[catName] || null;
-  if (!raw && create) { raw = await driveCreateFolder(catName, projectRaw.id); cats[catName] = raw; }
+  if (!raw && create) { raw = await driveCreateFolder(catName, projectRaw.id, categoryTag(catName)); cats[catName] = raw; }
   setFolderIds(no, { ...ids, project: projectRaw, cats });
   return raw;
 }
@@ -459,14 +477,20 @@ async function driveCountFiles(folderId) {
   return (res.result.files || []).length;
 }
 
-async function driveCreateFolder(name, parentId) {
+const categoryTag = (catName) => {
+  const cat = SITE_CATEGORIES.find(c => c.name === catName);
+  return cat ? { hbCat: cat.key } : undefined;
+};
+
+async function driveCreateFolder(name, parentId, properties) {
   const res = await window.gapi.client.drive.files.create({
     resource: {
       name,
       mimeType: FOLDER_MIME,
       parents: [parentId],
+      ...(properties ? { properties } : {}),
     },
-    fields: 'id, name, webViewLink',
+    fields: 'id, name, webViewLink, properties',
   });
   return res.result;
 }
@@ -557,10 +581,11 @@ async function fetchSiteFoldersFromDrive(contract, options) {
       return data;
     }
     subFolders = await driveListFolders(projectRaw.id);
+  } else if (alive !== true) {
+    projectRaw = alive;   // 다른 PC·Drive 에서 이름을 바꿨으면 지금 이름으로
   }
   const projectFolder = normalizeDriveFolder(projectRaw);
-  const catByName = {};
-  subFolders.forEach(f => { catByName[f.name.trim()] = f; });
+  const catByName = mapCategoryFolders(subFolders);
   setFolderIds(contractNo, { name: projectFolderNameExpected, project: projectRaw, cats: catByName });
 
   // 3) 모든 카테고리의 파일을 한 번에 조회 (예전: 카테고리마다 2번씩 최대 14번)
@@ -602,8 +627,9 @@ async function fetchSiteFoldersFromDrive(contract, options) {
   return data;
 }
 
-// ─── 폴더 생성: 프로젝트 폴더 + 하위 5개 카테고리 함께 ───
-async function createProjectFolderTree(contract) {
+// ─── 폴더 생성: 프로젝트 폴더 + 선택한 하위 폴더만 (v3.63) ───
+// categoryKeys: 만들 카테고리 key 목록 ([] 이면 프로젝트 폴더만). 이미 있는 폴더는 건너뜀
+async function createSiteFolders(contract, categoryKeys) {
   if (!hasDriveCredentials()) throw new Error('Drive 자격 증명 필요');
   await loadGoogleApis();
   await requestAccessToken();
@@ -611,35 +637,127 @@ async function createProjectFolderTree(contract) {
   const name = buildProjectFolderName(contract);
   if (!name) throw new Error('프로젝트 폴더명을 생성할 수 없습니다 (계약일·프로젝트명 필요)');
 
-  // 이미 존재하면 재사용
   const projectRaw = await resolveProjectFolder(contract, { create: true });
-
-  // 하위 카테고리 생성 (이미 있는 것은 스킵) — 하나씩 차례로 → 동시에
-  const existingSubs = await driveListFolders(projectRaw.id);
-  const existingByName = {};
-  existingSubs.forEach(f => { existingByName[f.name.trim()] = f; });
-  const made = await Promise.all(SITE_CATEGORIES
-    .filter(cat => !existingByName[cat.name])
-    .map(cat => driveCreateFolder(cat.name, projectRaw.id)));
-  made.forEach(f => { if (f?.name) existingByName[f.name.trim()] = f; });
-  setFolderIds(contract.no, { name, project: projectRaw, cats: existingByName });
-
+  const wanted = SITE_CATEGORIES.filter(c => (categoryKeys || []).includes(c.key));
+  if (wanted.length) {
+    const cats = mapCategoryFolders(await driveListFolders(projectRaw.id));
+    // 일부만 실패해도 만들어진 폴더는 기억하고, 실패는 알림
+    const results = await Promise.allSettled(wanted.filter(c => !cats[c.name])
+      .map(async c => { cats[c.name] = await driveCreateFolder(c.name, projectRaw.id, { hbCat: c.key }); }));
+    setFolderIds(contract.no, { name, project: projectRaw, cats });
+    invalidateFoldersCache(contract.no);
+    const failed = results.find(x => x.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
   invalidateFoldersCache(contract.no);
   return normalizeDriveFolder(projectRaw);
 }
 
-// ─── 단일 카테고리 폴더 생성 (프로젝트 폴더는 이미 존재해야 함) ───
-async function createCategoryFolder(contract, category, projectFolderId) {
-  if (!projectFolderId) throw new Error('프로젝트 폴더가 필요합니다');
+// ─── 폴더 이름 변경 · 삭제 (v3.63) ───
+// target: 'project' 또는 카테고리 key
+
+// 바꾸거나 지우기 직전에 Drive 의 지금 상태를 확인 (엉뚱한 폴더를 건드리지 않도록 위치까지)
+async function _checkSiteFolder(contract, target, folderId) {
+  if (!folderId || folderId === DRIVE_ROOT_FOLDER_ID) throw new Error('대상 폴더가 올바르지 않습니다');
+  const res = await window.gapi.client.drive.files.get({
+    fileId: folderId, fields: 'id,name,mimeType,parents,trashed,capabilities(canRename,canTrash)',
+  });
+  const f = res.result;
+  if (f.trashed) return f;
+  let parentId = DRIVE_ROOT_FOLDER_ID;
+  if (target !== 'project') {
+    const project = await resolveProjectFolder(contract);
+    parentId = project?.id;
+  }
+  if (f.mimeType !== FOLDER_MIME || !parentId || !(f.parents || []).includes(parentId)) {
+    throw new Error('폴더 위치가 바뀌었습니다. 새로고침(↻) 후 다시 확인하세요');
+  }
+  return f;
+}
+
+// 폴더 안의 파일·하위 폴더 개수 (증빙/1차_… 처럼 안쪽 폴더까지 모두)
+async function countSiteFolderContents(folderId) {
   await loadGoogleApis();
   await requestAccessToken();
+  let files = 0, folders = 0, level = [folderId];
+  const seen = new Set(level);
+  while (level.length) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 30) {
+      const parentQ = level.slice(i, i + 30).map(id => `'${id}' in parents`).join(' or ');
+      let pageToken;
+      do {
+        const res = await window.gapi.client.drive.files.list({
+          q: `(${parentQ}) and trashed=false`,
+          fields: 'nextPageToken, files(id,mimeType)',
+          pageSize: 1000,
+          pageToken,
+        });
+        (res.result.files || []).forEach(f => {
+          if (seen.has(f.id)) return;
+          seen.add(f.id);
+          if (f.mimeType === FOLDER_MIME) { folders++; next.push(f.id); } else files++;
+        });
+        pageToken = res.result.nextPageToken;
+      } while (pageToken);
+    }
+    level = next;
+  }
+  return { files, folders };
+}
 
-  // 중복 방지
-  const projectRaw = { id: projectFolderId };
-  const ids = getFolderIds(contract.no);
-  const raw = await resolveCategoryFolder(contract, ids?.project?.id === projectFolderId ? ids.project : projectRaw, category.name, { create: true });
+// shareNos: 이 프로젝트 폴더를 함께 쓰는 계약 번호 (이름이 같은 계약) — 이름을 바꿔도 모두 계속 찾도록 표식
+async function renameSiteFolder(contract, target, folderId, newName, shareNos) {
+  if (typeof canEdit === 'function' && !canEdit()) throw new Error('이름 변경은 편집 권한이 필요합니다');
+  const name = String(newName || '').trim();
+  if (!name) throw new Error('폴더 이름을 입력하세요');
+  await loadGoogleApis();
+  await requestAccessToken();
+  const f = await _checkSiteFolder(contract, target, folderId);
+  if (f.trashed) throw new Error('이미 휴지통에 있는 폴더입니다');
+  if (f.capabilities?.canRename === false) throw new Error('이 Google 계정에는 이 폴더의 이름을 바꿀 권한이 없습니다');
+
+  if (target !== 'project' && SITE_CATEGORIES.some(c => c.key !== target && c.name === name)) {
+    throw new Error(`'${name}' 은(는) 다른 하위 폴더의 기본 이름이라 쓸 수 없습니다`);
+  }
+  const siblings = target === 'project' ? await listRootFolders(true) : await driveListFolders(f.parents[0]);
+  if (siblings.some(x => x.id !== folderId && x.name.trim() === name)) throw new Error('같은 이름의 폴더가 이미 있습니다');
+
+  const properties = {};
+  if (target === 'project') [contract.no, ...(shareNos || [])].forEach(no => { properties[contractFolderTag(no)] = '1'; });
+  else properties.hbCat = target;
+  const res = await window.gapi.client.drive.files.update({
+    fileId: folderId, resource: { name, properties }, fields: 'id,name,webViewLink,properties',
+  });
+  _forgetSiteFolder(contract, target);
+  return normalizeDriveFolder(res.result);
+}
+
+// Drive 휴지통으로 (영구 삭제 아님 · 30일 안에 복원 가능)
+async function trashSiteFolder(contract, target, folderId) {
+  if (target === 'project') {
+    if (typeof isAdmin === 'function' && !isAdmin()) throw new Error('프로젝트 폴더 전체 삭제는 관리자만 할 수 있습니다');
+  } else if (typeof canEdit === 'function' && !canEdit()) throw new Error('폴더 삭제는 편집 권한이 필요합니다');
+  await loadGoogleApis();
+  await requestAccessToken();
+  const f = await _checkSiteFolder(contract, target, folderId);
+  if (!f.trashed) {
+    if (f.capabilities?.canTrash === false) throw new Error('이 Google 계정으로는 삭제할 수 없습니다. 폴더를 만든 계정(소유자)으로 연결하세요');
+    await window.gapi.client.drive.files.update({ fileId: folderId, resource: { trashed: true }, fields: 'id,trashed' });
+  }
+  _forgetSiteFolder(contract, target);
+}
+
+// 바뀐 폴더의 기억을 지워 다음에 Drive 에서 새로 찾게 함
+function _forgetSiteFolder(contract, target) {
+  _rootFoldersMemo = null;
+  if (target === 'project') clearFolderIds(contract.no);
+  else {
+    const ids = getFolderIds(contract.no);
+    const cat = SITE_CATEGORIES.find(c => c.key === target);
+    if (ids?.cats && cat) { delete ids.cats[cat.name]; setFolderIds(contract.no, ids); }
+  }
   invalidateFoldersCache(contract.no);
-  return normalizeDriveFolder(raw);
 }
 
 // ─── 호환용 alias ───
@@ -797,8 +915,10 @@ Object.assign(window, {
   getMockSiteFolders,
   // 실연동 API
   fetchSiteFoldersFromDrive,
-  createProjectFolderTree,
-  createCategoryFolder,
+  createSiteFolders,
+  countSiteFolderContents,
+  renameSiteFolder,
+  trashSiteFolder,
   createDriveFolder,
   findOrCreateCategoryFolder,
   invalidateFoldersCache,
