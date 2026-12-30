@@ -21,6 +21,15 @@ const drawingLine = (d) => [String(d.name || '').replace(/\s+/g, ' ').trim(), St
 // 링크 없이 설명만 적은 줄은 저장하지 않음
 const filledDrawings = (list) => (list || []).filter(d => String(d.url || '').trim());
 
+// ─── 담당자 여러 명 (v3.65) ───
+// 저장 형식: 'ㆍ담당자: 이름 전화' (구분 없음 = 예전 값과 같음) · 'ㆍ담당자(전기업체): 이름 전화'
+const CONTACT_ROLES = ['현장 담당', '전기업체', '철거업체', '설치업체', '배관업체', '덕트업체', '크레인 · 장비', '발주처'];
+const cleanRole = (v) => String(v || '').replace(/[()（）:：\n\r]/g, ' ').replace(/\s+/g, ' ').trim();
+// 이름·전화가 비어 있는 줄은 저장하지 않음
+const filledContacts = (list) => (list || []).filter(x => String(x.text || '').trim());
+// 도급계약서 등 한 명만 쓰는 곳: 구분이 없거나 '현장 담당'인 첫 사람 (전기·철거업체가 대신 들어가지 않게)
+const mainContact = (list) => (filledContacts(list).find(x => !x.role || /^현장/.test(x.role)) || {}).text || '';
+
 // ─── siteInfo 문자열 → 구조화 데이터 파싱 ───
 const parseSiteInfoFull = (raw) => {
   const out = {
@@ -29,7 +38,8 @@ const parseSiteInfoFull = (raw) => {
     address: '',
     startDate: '',
     endDate: '',
-    manager: '',
+    manager: '',       // 대표 담당자 한 명
+    contacts: [],      // 담당자 전체 [{ role, text }]
     drawing: '',
     bigoChecked: [],   // 체크된 기본 항목
     bigoExtra: [],     // 사용자 추가 항목
@@ -52,7 +62,7 @@ const parseSiteInfoFull = (raw) => {
       const m2 = val.match(/(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})/);
       if (m2) { out.startDate = m2[1]; out.endDate = m2[2]; }
     }
-    else if (/^담당자/.test(key)) out.manager = val;
+    else if (/^담당자/.test(key)) out.contacts.push({ role: ((key.match(/\(([^)]*)\)/) || [])[1] || '').trim(), text: val });
     else if (/^도면/.test(key)) out.drawing += (out.drawing ? '\n' : '') + val;
     else if (/^비고/.test(key)) {
       const items = val.split(/\s*,\s*/).filter(Boolean);
@@ -62,6 +72,7 @@ const parseSiteInfoFull = (raw) => {
       });
     }
   });
+  out.manager = mainContact(out.contacts);
   return out;
 };
 
@@ -74,7 +85,10 @@ const buildSiteInfoText = (form) => {
   if (form.startDate || form.endDate) {
     lines.push(`ㆍ공사일정: ${form.startDate || '?'} ~ ${form.endDate || '?'}`);
   }
-  if (form.manager) lines.push(`ㆍ담당자: ${form.manager}`);
+  filledContacts(form.contacts).forEach(x => {
+    const role = cleanRole(x.role);
+    lines.push(`ㆍ담당자${role ? `(${role})` : ''}: ${x.text.trim()}`);
+  });
   const drawings = filledDrawings(form.drawings || parseDrawings(form.drawing));
   drawings.forEach((d, i) => lines.push(`ㆍ도면${drawings.length > 1 ? i + 1 : ''}: ${drawingLine(d)}`));
   const bigoAll = [...(form.bigoChecked || []), ...(form.bigoExtra || [])];
@@ -105,11 +119,13 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
   );
   // 시트에 R열(drawing)이 별도로 있으면 우선 · 줄이 하나도 없으면 빈 줄 하나
   const rowId = useRef(0);
+  const toContacts = (list) => (list && list.length ? list : [{}]).map(x => ({ role: '', text: '', ...x, id: ++rowId.current }));
   const newRow = (d) => ({ name: '', url: '', ...d, id: ++rowId.current });
   const toRows = (raw) => { const l = parseDrawings(raw); return (l.length ? l : [{}]).map(newRow); };
 
   const [form, setForm] = useState(initial);
   const [drawings, setDrawings] = useState(() => toRows(contract?.drawing || initial.drawing));
+  const [contacts, setContacts] = useState(() => toContacts(initial.contacts));
   const [newBigo, setNewBigo] = useState('');
   const [pickingDrive, setPickingDrive] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -120,6 +136,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
     const fresh = parseSiteInfoFull(contract?.siteInfo || contract?.note || '');
     setForm(fresh);
     setDrawings(toRows(contract?.drawing || fresh.drawing));
+    setContacts(toContacts(fresh.contacts));
     setNewBigo('');
     setCopied(false);
   }, [open, contract?.no, contract?.siteInfo, contract?.note, contract?.drawing]);
@@ -150,8 +167,11 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
   };
 
   // 프리뷰 텍스트 (drawing은 별도 필드도 있지만 텍스트에도 포함)
-  const previewText = buildSiteInfoText({ ...form, drawings });
+  const previewText = buildSiteInfoText({ ...form, drawings, contacts });
 
+  const setContact = (id, patch) => setContacts(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x));
+  const addContact = (role) => setContacts(prev => [...prev, ...toContacts([{ role: role || '' }])]);
+  const removeContact = (id) => setContacts(prev => { const rest = prev.filter(x => x.id !== id); return rest.length ? rest : toContacts(); });
   const setDrawing = (id, patch) => setDrawings(prev => prev.map(d => d.id === id ? { ...d, ...patch } : d));
   const addDrawing = () => setDrawings(prev => [...prev, newRow()]);
   const removeDrawing = (id) => setDrawings(prev => {
@@ -356,16 +376,37 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
             </div>
           </div>
 
-          {/* 담당자 */}
+          {/* 담당자 (여러 명) */}
           <div style={rowStyle}>
-            <div style={labelStyle}><span style={{color:'var(--ink-3)'}}>ㆍ</span>담당자:</div>
-            <input
-              type="text"
-              value={form.manager}
-              onChange={e => set('manager', e.target.value)}
-              placeholder="예: 박창규 대표  010-3703-8164"
-              style={inputStyle}
-            />
+            <div style={{...labelStyle, alignSelf:'start', paddingTop:9}}>
+              <span style={{color:'var(--ink-3)'}}>ㆍ</span>담당자:
+            </div>
+            <div>
+              <datalist id="contact-role-list">
+                {CONTACT_ROLES.map(x => <option key={x} value={x}/>)}
+              </datalist>
+              <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                {contacts.map((x, i) => (
+                  <div key={x.id} className="ct-row">
+                    <input type="text" value={x.role} list="contact-role-list" aria-label={`담당자 ${i + 1} 구분`} placeholder="구분 (예: 전기업체)"
+                      onChange={e => setContact(x.id, { role: e.target.value })}
+                      style={{...inputStyle, fontSize:12}}/>
+                    <input type="text" value={x.text} aria-label={`담당자 ${i + 1} 이름·전화`} placeholder="예: 박창규 대표  010-3703-8164"
+                      onChange={e => setContact(x.id, { text: e.target.value })}
+                      style={inputStyle}/>
+                    <button type="button" className="sf-act danger" title="이 담당자 빼기" aria-label={`담당자 ${i + 1} 빼기`} onClick={() => removeContact(x.id)}>
+                      <Icon name="x" size={12}/>
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:8}}>
+                <button type="button" className="sf-btn" onClick={() => addContact()}>+ 담당자 추가</button>
+                {['전기업체', '철거업체'].filter(x => !contacts.some(y => y.role.trim() === x)).map(x => (
+                  <button key={x} type="button" className="sf-btn" style={{fontWeight:500}} onClick={() => addContact(x)}>+ {x}</button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* 도면 */}
@@ -529,7 +570,7 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
       setTimeout(() => setCopied(false), 1600);
     } else alert('복사하지 못했습니다. [수정] 창의 미리보기 글자를 직접 복사해 주세요.');
   };
-  const hasAny = site.siteName || site.product || site.address || site.startDate || site.manager || drawings.length || bigoAll.length;
+  const hasAny = site.siteName || site.product || site.address || site.startDate || site.contacts.length || drawings.length || bigoAll.length;
 
   const rowIconStyle = {
     display:'inline-flex',alignItems:'center',justifyContent:'center',
@@ -638,11 +679,18 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
               </span>
             </div>
           )}
-          {site.manager && (
+          {site.contacts.length > 0 && (
             <div style={rowStyle}>
               <span style={rowIconStyle}>👤</span>
-              <span style={labelStyle}>담당자</span>
-              <span style={valueStyle}>{site.manager}</span>
+              <span style={labelStyle}>담당자{site.contacts.length > 1 ? ` (${site.contacts.length})` : ''}</span>
+              <span style={{display:'flex',flexDirection:'column',gap:4,minWidth:0}}>
+                {site.contacts.map((x, i) => (
+                  <span key={i} style={valueStyle}>
+                    {x.role && <span style={{display:'inline-block',marginRight:6,padding:'1px 7px',fontSize:11,fontWeight:600,background:'var(--green-50)',border:'1px solid #C9DFD1',color:'var(--green-800)',borderRadius:5}}>{x.role}</span>}
+                    {x.text}
+                  </span>
+                ))}
+              </span>
             </div>
           )}
           {drawings.length > 0 && (
