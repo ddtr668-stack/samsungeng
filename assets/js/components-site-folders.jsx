@@ -441,6 +441,11 @@ const SiteFoldersCard = ({ contract, contracts }) => {
   const [creating, setCreating] = useState(false);            // 생성·이름 변경·삭제 진행 중
   const [picked, setPicked] = useState(() => new Set());      // 만들려고 체크한 하위 폴더
   const [action, setAction] = useState(null);                 // { type:'rename'|'delete', target:'project'|카테고리 key }
+  const [folded, setFolded] = useState(() => { try { return localStorage.getItem('hb.siteFolders.folded') === '1'; } catch { return false; } });
+  const toggleFold = () => {
+    setFolded(!folded);
+    try { localStorage.setItem('hb.siteFolders.folded', folded ? '0' : '1'); } catch {}   // 이 브라우저에 기억
+  };
   const noRef = useRef(contract?.no);
   noRef.current = contract?.no;                               // 다른 계약으로 넘어간 뒤 온 응답은 버림
   const [previewFile, setPreviewFile] = useState(null);
@@ -575,13 +580,18 @@ const SiteFoldersCard = ({ contract, contracts }) => {
 
   const isMock = mode === 'mock';
   const isPending = state._pending && mode === 'live';
+  // 닫았을 때 제목 아래 한 줄 요약
+  const madeCats = SITE_CATEGORIES.filter(c => state.categories?.[c.key]?.folder);
+  const foldSummary = isPending ? '불러오는 중…' : needConnect ? 'Google Drive 연결 필요' : error ? '불러오지 못했습니다'
+    : !state.projectFolder ? '프로젝트 폴더 없음'
+    : `하위 폴더 ${madeCats.length}개 · 파일 ${madeCats.reduce((n, c) => n + (state.categories[c.key].fileCount || 0), 0)}개`;
 
   return (
     <div className="card">
       {/* 카드 헤더 */}
       <div style={{
         display:'flex', alignItems:'center', justifyContent:'space-between',
-        marginBottom:12, paddingBottom:10, borderBottom:'1px solid var(--line)',
+        ...(folded ? {} : { marginBottom:12, paddingBottom:10, borderBottom:'1px solid var(--line)' }),
       }}>
         <div>
           <div style={{fontSize:14, fontWeight:700, color:'var(--ink-1)', display:'flex', alignItems:'center', gap:6}}>
@@ -610,7 +620,7 @@ const SiteFoldersCard = ({ contract, contracts }) => {
             )}
           </div>
           <div style={{fontSize:11, color:'var(--ink-3)', marginTop:2}}>
-            Google Drive · 폴더 자동 연동
+            {folded ? foldSummary : 'Google Drive · 폴더 자동 연동'}
           </div>
         </div>
         <div style={{display:'flex', gap:4}}>
@@ -646,9 +656,14 @@ const SiteFoldersCard = ({ contract, contracts }) => {
             <Icon name="external" size={10}/>
             루트
           </a>
+          <button type="button" className="sf-btn no-print" onClick={toggleFold} aria-expanded={!folded}
+            style={{height:26, padding:'0 10px', fontSize:11, borderRadius:5}} title={folded ? '현장 자료 폴더 펼치기' : '현장 자료 폴더 접기'}>
+            {folded ? '열기 ▼' : '닫기 ▲'}
+          </button>
         </div>
       </div>
 
+      {!folded && (<>
       {/* Drive 연결 안내 (자동으로 로그인 창을 띄우지 않음) */}
       {needConnect && !isMock && !loading && (
         <div className="no-print" style={{
@@ -836,6 +851,8 @@ const SiteFoldersCard = ({ contract, contracts }) => {
           새 파일 업로드는 Drive 에서 직접 하고, ↻ 버튼으로 새로고침하세요.
         </div>
       )}
+
+      </>)}
 
       {/* 파일 미리보기 모달 */}
       <FilePreviewModal
