@@ -420,6 +420,8 @@ async function resolveProjectFolder(contract, { create = false, verify = true } 
   const findIn = (list) => list.find(f => f.properties?.[tag]) || (matcher ? list.find(f => matcher.test(f.name)) : null) || null;
   const roots = await listRootFolders();
   let raw = findIn(roots);
+  // 계약의 프로젝트명·계약월을 바꿔서 이름으로 못 찾으면, 전에 쓰던 폴더가 살아 있는지 확인해 계속 씀 (v3.67)
+  if (!raw && ids?.project?.id) raw = (await driveFolderAlive(ids.project.id)) || null;
   if (!raw && create) {
     // 다른 사람이 방금 만들었을 수 있으니 목록을 새로 받아 한 번 더 확인
     const fresh = await listRootFolders(true);
@@ -585,6 +587,12 @@ async function fetchSiteFoldersFromDrive(contract, options) {
     projectRaw = alive;   // 다른 PC·Drive 에서 이름을 바꿨으면 지금 이름으로
   }
   const projectFolder = normalizeDriveFolder(projectRaw);
+  // 표식 없는 예전 폴더에 이 계약의 표식을 남김 → 프로젝트명을 바꿔도 어느 PC 에서나 찾음 (실패해도 조회는 계속)
+  const tag = contractFolderTag(contractNo);
+  if (!projectRaw.properties?.[tag] && (typeof canEdit !== 'function' || canEdit())) {
+    window.gapi.client.drive.files.update({ fileId: projectRaw.id, resource: { properties: { [tag]: '1' } }, fields: 'id' })
+      .then(() => {}, e => console.warn('[폴더 표식]', e));
+  }
   const catByName = mapCategoryFolders(subFolders);
   setFolderIds(contractNo, { name: projectFolderNameExpected, project: projectRaw, cats: catByName });
 
