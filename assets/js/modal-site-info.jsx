@@ -77,7 +77,8 @@ const parseSiteInfoFull = (raw) => {
 };
 
 // ─── 구조화 데이터 → ㆍ 불릿 텍스트 (저장/복사 공용) ───
-const buildSiteInfoText = (form) => {
+// forCopy: 카톡 등에 붙여넣을 글자 — Drive 도면은 긴 주소를 빼고 번호와 이름만 (열기는 [카톡으로 도면 보내기] 카드로)
+const buildSiteInfoText = (form, forCopy) => {
   const lines = [];
   if (form.siteName) lines.push(`ㆍ현장명: ${form.siteName}`);
   if (form.product) lines.push(`ㆍ제품: ${form.product}`);
@@ -90,7 +91,8 @@ const buildSiteInfoText = (form) => {
     lines.push(`ㆍ담당자${role ? `(${role})` : ''}: ${x.text.trim()}`);
   });
   const drawings = filledDrawings(form.drawings || parseDrawings(form.drawing));
-  drawings.forEach((d, i) => lines.push(`ㆍ도면${drawings.length > 1 ? i + 1 : ''}: ${drawingLine(d)}`));
+  drawings.forEach((d, i) => lines.push(`ㆍ도면${drawings.length > 1 ? i + 1 : ''}: ${
+    forCopy && /^https:\/\/drive\.google\.com\//i.test(d.url.trim()) ? (String(d.name || '').trim() || 'Drive 도면') : drawingLine(d)}`));
   const bigoAll = [...(form.bigoChecked || []), ...(form.bigoExtra || [])];
   if (bigoAll.length) lines.push(`ㆍ비고: ${bigoAll.join(', ')}`);
   return lines.join('\n');
@@ -167,7 +169,8 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
   };
 
   // 프리뷰 텍스트 (drawing은 별도 필드도 있지만 텍스트에도 포함)
-  const previewText = buildSiteInfoText({ ...form, drawings, contacts });
+  const savedText = buildSiteInfoText({ ...form, drawings, contacts });      // 저장용 (도면 주소 포함)
+  const previewText = buildSiteInfoText({ ...form, drawings, contacts }, true); // 복사용
 
   const setContact = (id, patch) => setContacts(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x));
   const addContact = (role) => setContacts(prev => [...prev, ...toContacts([{ role: role || '' }])]);
@@ -213,7 +216,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
 
   // 저장
   const handleSave = async () => {
-    const siteInfoStr = previewText;
+    const siteInfoStr = savedText;
     await onSave({
       siteInfo: siteInfoStr,
       drawing: filledDrawings(drawings).map(drawingLine).join('\n'),
@@ -242,7 +245,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
               </>
             ) : '복사하기'}
           </button>
-          <KakaoShareButton siteName={form.siteName} drawings={drawings} style={{height:'auto',padding:'10px 18px',fontSize:13,borderRadius:7}}/>
+          <KakaoShareButton siteName={form.siteName} drawings={drawings} text={previewText} style={{height:'auto',padding:'10px 18px',fontSize:13,borderRadius:7}}/>
           <button
             onClick={handleSave}
             disabled={saving}
@@ -541,7 +544,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
           {previewText && (
             <div style={{marginTop:16, borderTop:'1px dashed var(--line-2)', paddingTop:12}}>
               <div style={{fontSize:10.5,color:'var(--ink-3)',fontWeight:700,letterSpacing:'0.05em',marginBottom:6}}>
-                미리보기 (저장 · 복사할 텍스트)
+                미리보기 (복사할 텍스트 · 도면 주소는 저장만 되고 복사에서는 빠짐)
               </div>
               <pre style={{
                 margin:0,padding:'10px 12px',background:'var(--surface-2)',
@@ -564,9 +567,10 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
   );
   const drawings = parseDrawings(contract?.drawing || site.drawing);
   const bigoAll = [...site.bigoChecked, ...site.bigoExtra];
+  const copyText = buildSiteInfoText({ ...site, drawings }, true);
   const [copied, setCopied] = useState(false);
   const copyAll = async () => {
-    if (await copySiteText(buildSiteInfoText({ ...site, drawings }))) {
+    if (await copySiteText(copyText)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } else alert('복사하지 못했습니다. [수정] 창의 미리보기 글자를 직접 복사해 주세요.');
@@ -621,7 +625,7 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
             {copied ? '복사됨' : '복사'}
           </button>
         ) : null}
-        <KakaoShareButton siteName={site.siteName || contract?.projectName} drawings={drawings}/>
+        <KakaoShareButton siteName={site.siteName || contract?.projectName} drawings={drawings} text={copyText}/>
         <button
           onClick={onEdit}
           className="no-print"
@@ -704,7 +708,7 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
                   <a key={i} href={d.url} target="_blank" rel="noreferrer" title={d.url}
                     style={{...valueStyle, color:'#1a5490', textDecoration:'none', display:'inline-flex', alignItems:'center', gap:4, maxWidth:'100%'}}>
                     <Icon name="external" size={10}/>
-                    <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{d.name || (drawings.length > 1 ? `도면 ${i + 1} 열기` : 'Drive 링크 열기')}</span>
+                    <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{drawings.length > 1 && d.name ? `${i + 1}. ` : ''}{d.name || (drawings.length > 1 ? `도면 ${i + 1} 열기` : 'Drive 링크 열기')}</span>
                   </a>
                 ) : <span key={i} style={valueStyle}>{d.url}</span>)}
               </span>

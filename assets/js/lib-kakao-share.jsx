@@ -34,12 +34,13 @@ const isKakaoSendable = (d) => /^https:\/\/drive\.google\.com\//i.test(String(d?
 // 도면 목록 → 카카오 카드 내용
 function buildDrawingCard(siteName, items) {
   const link = (d) => ({ webUrl: d.url.trim(), mobileWebUrl: d.url.trim() });
-  const name = (d) => String(d.name || '').trim() || '도면 ' + d.no;
+  const plain = (d) => String(d.name || '').trim() || '도면';
+  const name = (d) => d.no + '. ' + plain(d);   // 현장설치정보의 도면 번호와 같음
   const title = String(siteName || '').trim() || '현장 도면';
   if (items.length === 1) {
     return {
       objectType: 'feed',
-      content: { title: name(items[0]), description: title, link: link(items[0]) },
+      content: { title: items[0].only ? plain(items[0]) : name(items[0]), description: title, link: link(items[0]) },
       buttons: [{ title: '도면 보기', link: link(items[0]) }],
     };
   }
@@ -49,14 +50,18 @@ function buildDrawingCard(siteName, items) {
     headerTitle: title.slice(0, 200),
     headerLink: link(items[0]),
     contents: items.slice(0, 3).map(d => ({ title: name(d), description: '눌러서 도면 보기', link: link(d) })),
-    buttons: rest.length ? rest.map(d => ({ title: name(d), link: link(d) })) : [{ title: '첫 번째 도면 보기', link: link(items[0]) }],
+    // 아래 버튼: 4·5번째 도면, 없으면 1·2번 도면 바로 열기
+    buttons: rest.length ? rest.map(d => ({ title: name(d), link: link(d) }))
+      : items.slice(0, 2).map(d => ({ title: d.no + '번 도면 보기', link: link(d) })),
   };
 }
 
 // 도면이 없으면 아무것도 안 보임
-const KakaoShareButton = ({ siteName, drawings, style }) => {
+// text: 함께 복사해 둘 현장정보 글자 (카드에는 도면만 들어가므로, 보낸 뒤 채팅창에 붙여넣기)
+const KakaoShareButton = ({ siteName, drawings, text, style }) => {
+  const toast = window.useToast ? window.useToast() : null;
   const [part, setPart] = useState(0);
-  const all = (drawings || []).filter(d => String(d.url || '').trim()).map((d, i) => ({ ...d, no: i + 1 }));
+  const all = (drawings || []).filter(d => String(d.url || '').trim()).map((d, i, l) => ({ ...d, no: i + 1, only: l.length === 1 }));
   const items = all.filter(isKakaoSendable);
   const key = items.map(d => d.url + d.name).join('|');
   useEffect(() => { setPart(0); }, [key]);
@@ -68,6 +73,15 @@ const KakaoShareButton = ({ siteName, drawings, style }) => {
   const send = async () => {
     try {
       if (!(window.Kakao?.Share && window.Kakao.isInitialized())) await loadKakaoShare();
+      // 창이 열리면 복사가 안 되므로 먼저 복사 (나눠 보낼 때는 첫 번째에만)
+      // 복사가 늦어져도 0.7초 뒤에는 카톡 창을 엶 (오래 기다리면 브라우저가 팝업을 막음)
+      const wait = new Promise(r => setTimeout(() => r(false), 700));
+      if (text && cur === 0 && await Promise.race([copySiteText(text), wait])) {
+        const say = () => toast?.('현장정보도 복사했습니다. 카드를 보낸 뒤 채팅창에 붙여넣기(Ctrl+V) 하세요', 'success');
+        const t0 = Date.now();
+        say();
+        window.addEventListener('focus', () => { if (Date.now() - t0 > 2500) say(); }, { once: true });
+      }
       window.Kakao.Share.sendDefault(buildDrawingCard(siteName, items.slice(cur * KAKAO_PER_CARD, (cur + 1) * KAKAO_PER_CARD)));
       if (parts > 1) setPart(cur + 1);
       const left = all.length - items.length;
