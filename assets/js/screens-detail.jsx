@@ -991,58 +991,11 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
               />
             </div>
 
+            {/* 금액·도급·제품대 표시는 위쪽 카드와 겹쳐서 뺌 (v3.72) · 제품대 입력과 내역서 가져오기는 [수정]에서만 */}
+            {editMode && (
             <div className="field" style={{gridColumn:'span 2',borderTop:'1px solid var(--line)',paddingTop:16,marginTop:4}}>
-              <div className="label" style={{marginBottom:8}}>금액 구성</div>
-              <div style={{background:'var(--surface-2)',border:'1px solid var(--line)',borderRadius:10,padding:'14px 16px'}}>
-                <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13}}>
-                  <span style={{color:'var(--ink-3)'}}>총 계약금</span>
-                  <b className="tnum" style={{fontSize:14}}>{fmtKRW(c.totalAmount)}원</b>
-                </div>
-                <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13,color:'var(--pos)'}}>
-                  <span>├ 입금액</span>
-                  <b className="tnum">+ {fmtKRW(c.paidAmount)}원</b>
-                </div>
-                <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13,color:c.balance>0?'var(--danger)':'var(--ink-3)'}}>
-                  <span>└ 미수 잔금</span>
-                  <b className="tnum">{c.balance > 0 ? `− ${fmtKRW(c.balance)}원` : '완결'}</b>
-                </div>
-                <div style={{borderTop:'1px dashed var(--line-2)',marginTop:6,paddingTop:8,display:'flex',justifyContent:'space-between',fontSize:12.5,color:'var(--ink-3)'}}>
-                  <span>세금계산서 발행 완료</span>
-                  <b className="tnum" style={{color:'var(--ink-1)'}}>{fmtKRW(c.taxInvoiceIssued)}원</b>
-                </div>
-                <div style={{display:'flex',justifyContent:'space-between',fontSize:12.5,color:'var(--warn)',marginTop:2}}>
-                  <span>세금계산서 미발행</span>
-                  <b className="tnum">{fmtKRW(c.taxInvoicePending)}원</b>
-                </div>
-              </div>
-            </div>
-
-            <div className="field" style={{gridColumn:'span 2',borderTop:'1px solid var(--line)',paddingTop:16,marginTop:4}}>
-              <div className="label" style={{marginBottom:8}}>도급 및 원가</div>
-              {c.subcontractor ? (
-                <div style={{background:'var(--surface-2)',border:'1px solid var(--line)',borderRadius:10,padding:'14px 16px'}}>
-                  <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13}}>
-                    <span style={{color:'var(--ink-3)'}}>도급업체</span>
-                    <b style={{fontSize:13,color:'var(--ink-1)'}}>{c.subcontractor}</b>
-                  </div>
-                  <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13}}>
-                    <span style={{color:'var(--ink-3)'}}>도급금액</span>
-                    <b className="tnum">{fmtKRW(c.subcontractAmount)}원</b>
-                  </div>
-                  <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13,color:'var(--pos)'}}>
-                    <span>├ 기성 완료</span>
-                    <b className="tnum">+ {fmtKRW(c.subcontractPaid)}원</b>
-                  </div>
-                  <div style={{display:'flex',justifyContent:'space-between',padding:'6px 0',fontSize:13,color:c.subcontractBalance>0?'var(--warn)':'var(--ink-3)'}}>
-                    <span>└ 기성 잔액</span>
-                    <b className="tnum">{c.subcontractBalance > 0 ? `− ${fmtKRW(c.subcontractBalance)}원` : '완결'}</b>
-                  </div>
-                </div>
-              ) : (
-                <div style={{padding:'14px 16px',background:'var(--surface-2)',border:'1px solid var(--line)',borderRadius:10,color:'var(--ink-3)',fontSize:13}}>도급업체 없음 (직시공)</div>
-              )}
               {/* 제품대 (장비대) 섹션 */}
-              <div style={{marginTop:14,padding:'14px 16px',background:editMode?'var(--green-25)':'var(--surface-2)',border:'1px solid '+(editMode?'#D3DCD3':'var(--line)'),borderRadius:10}}>
+              <div style={{padding:'14px 16px',background:editMode?'var(--green-25)':'var(--surface-2)',border:'1px solid '+(editMode?'#D3DCD3':'var(--line)'),borderRadius:10}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:editMode?10:0}}>
                   <div style={{display:'flex',alignItems:'center',gap:8}}>
                     <span style={{fontSize:12.5,color:'var(--ink-3)',fontWeight:600}}>제품대 (장비대)</span>
@@ -1117,6 +1070,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
                 )}
               </div>
             </div>
+            )}
           </div>
         </div>
 
