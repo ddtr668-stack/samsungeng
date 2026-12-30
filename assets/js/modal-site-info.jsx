@@ -77,7 +77,7 @@ const parseSiteInfoFull = (raw) => {
 };
 
 // ─── 구조화 데이터 → ㆍ 불릿 텍스트 (저장/복사 공용) ───
-// forCopy: 카톡 등에 붙여넣을 글자 — Drive 도면은 긴 주소를 빼고 번호와 이름만 (열기는 [카톡으로 보내기] 카드로)
+// forCopy: 카톡 등에 붙여넣을 글자 — Drive 도면은 긴 주소를 빼고 번호와 이름만 (열기는 [카톡으로 도면 보내기] 카드로)
 const buildSiteInfoText = (form, forCopy) => {
   const lines = [];
   if (form.siteName) lines.push(`ㆍ현장명: ${form.siteName}`);
@@ -243,9 +243,9 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
               <>
                 <Icon name="check" size={13} stroke={2.4}/>복사됨
               </>
-            ) : '복사하기'}
+            ) : hasKakaoDrawing(drawings) ? '① 글 복사' : '복사하기'}
           </button>
-          <KakaoShareButton siteName={form.siteName} drawings={drawings} info={buildSiteInfoText({ ...form, drawings: [], contacts }, true)} text={previewText} style={{height:'auto',padding:'10px 18px',fontSize:13,borderRadius:7}}/>
+          <KakaoShareButton siteName={form.siteName} drawings={drawings} style={{height:'auto',padding:'10px 18px',fontSize:13,borderRadius:7}}/>
           <button
             onClick={handleSave}
             disabled={saving}
@@ -569,9 +569,11 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
   const bigoAll = [...site.bigoChecked, ...site.bigoExtra];
   const copyText = buildSiteInfoText({ ...site, drawings }, true);
   const [copied, setCopied] = useState(false);
+  const toast = window.useToast ? window.useToast() : null;
   const copyAll = async () => {
     if (await copySiteText(copyText)) {
       setCopied(true);
+      if (hasKakaoDrawing(drawings)) toast?.('복사했습니다. 카톡 채팅창에 붙여넣어 보낸 뒤 ② 도면 보내기를 누르세요', 'success');
       setTimeout(() => setCopied(false), 1600);
     } else alert('복사하지 못했습니다. [수정] 창의 미리보기 글자를 직접 복사해 주세요.');
   };
@@ -622,10 +624,10 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
             }}
           >
             <Icon name={copied ? 'check' : 'file'} size={11} stroke={2.2}/>
-            {copied ? '복사됨' : '복사'}
+            {copied ? '복사됨' : hasKakaoDrawing(drawings) ? '① 글 복사' : '복사'}
           </button>
         ) : null}
-        <KakaoShareButton siteName={site.siteName || contract?.projectName} drawings={drawings} info={buildSiteInfoText({ ...site, drawings: [] }, true)} text={copyText}/>
+        <KakaoShareButton siteName={site.siteName || contract?.projectName} drawings={drawings}/>
         <button
           onClick={onEdit}
           className="no-print"
