@@ -1490,3 +1490,24 @@ button.xr-node:hover{background:var(--surface-2)}
   .sf-checks label{min-height:44px}
 }
 @media screen and (max-width:480px){.sf-checks.grid{grid-template-columns:1fr}}
+
+/* ═══ 현장설치정보: 도면 링크 여러 개 (v3.64) ═══ */
+.dw-row{display:grid;grid-template-columns:16px minmax(0,2fr) minmax(0,3fr) auto auto;gap:6px;align-items:center}
+.dw-row .sf-act{width:32px;height:32px;border-radius:7px}
+.dw-no{font-size:11px;font-weight:700;color:var(--ink-3);text-align:center}
+@media screen and (max-width:560px){
+  .dw-row{grid-template-columns:16px minmax(0,1fr) auto auto}
+  .dw-row input[type=url]{grid-column:2/-1;grid-row:2}
+}
+.dw-dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+@media screen and (max-width:560px){.dw-dates{grid-template-columns:1fr;gap:4px}.dw-dates>span{display:none}}
+
+/* 현장 자료 폴더를 접었을 때 폴더 이름 (v3.64) */
+.sf-folded{margin-top:10px;display:flex;flex-direction:column;gap:8px;font-size:12px}
+.sf-folded a{color:var(--green-800);text-decoration:none}
+.sf-folded>a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-folded>div{display:flex;flex-wrap:wrap;gap:6px}
+.sf-folded>div a{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--ink-1);font-weight:600}
+.sf-folded>div a:hover{border-color:#8FB59E;background:var(--green-50)}
+.sf-folded em{font-style:normal;font-size:10.5px;color:var(--ink-3)}
+@media screen and (max-width:760px){.sf-folded>div a{min-height:36px;box-sizing:border-box}}
