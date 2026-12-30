@@ -663,6 +663,25 @@ const SiteFoldersCard = ({ contract, contracts }) => {
         </div>
       </div>
 
+      {/* 접었을 때: 만들어진 폴더 이름만 (누르면 Drive 폴더 열기) */}
+      {folded && !isPending && !needConnect && !error && state.projectFolder && (
+        <div className="sf-folded">
+          <a href={state.projectFolder.url} target="_blank" rel="noreferrer" title={state.projectFolder.name}>📂 <b>{state.projectFolder.name}</b></a>
+          {madeCats.length > 0 && (
+            <div>
+              {madeCats.map(c => {
+                const { folder, fileCount } = state.categories[c.key];
+                return (
+                  <a key={c.key} href={folder.url} target="_blank" rel="noreferrer" title={`${folder.name} 폴더 열기`}>
+                    <span aria-hidden="true">{c.icon}</span>{folder.name}{fileCount > 0 && <em>{fileCount}</em>}
+                  </a>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {!folded && (<>
       {/* Drive 연결 안내 (자동으로 로그인 창을 띄우지 않음) */}
       {needConnect && !isMock && !loading && (
