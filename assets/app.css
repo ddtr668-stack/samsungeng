@@ -1511,3 +1511,11 @@ button.xr-node:hover{background:var(--surface-2)}
 .sf-folded>div a:hover{border-color:#8FB59E;background:var(--green-50)}
 .sf-folded em{font-style:normal;font-size:10.5px;color:var(--ink-3)}
 @media screen and (max-width:760px){.sf-folded>div a{min-height:36px;box-sizing:border-box}}
+
+/* 현장설치정보: 담당자 여러 명 (v3.65) */
+.ct-row{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;gap:6px;align-items:center}
+.ct-row .sf-act{width:32px;height:32px;border-radius:7px}
+@media screen and (max-width:560px){
+  .ct-row{grid-template-columns:minmax(0,1fr) auto}
+  .ct-row input:nth-of-type(2){grid-column:1/-1;grid-row:2}
+}
