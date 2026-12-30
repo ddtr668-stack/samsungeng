@@ -134,6 +134,7 @@ const Modal = ({ open, onClose, title, subtitle, children, footer, width = 'defa
         transform: 'none' }
     : {
         transform: `translate(${pos.x}px, ${pos.y}px)`,
+        ...(typeof width === 'number' ? { maxWidth: width + 'px' } : {}),
         ...(size ? { width: size.w + 'px', height: size.h + 'px', maxWidth: 'none', maxHeight: 'none' } : {}),
       };
 
@@ -151,7 +152,7 @@ const Modal = ({ open, onClose, title, subtitle, children, footer, width = 'defa
             <div className="modal-title">{title}</div>
             {subtitle && <div className="modal-sub">{subtitle}</div>}
           </div>
-          <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 'auto' }}>
             <button
               onClick={resetSize}
               aria-label="원래 크기로"

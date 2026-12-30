@@ -609,8 +609,10 @@ async function pickDriveLink(opts) {
       .setSelectFolderEnabled(false);
     const uploadView = new window.google.picker.DocsUploadView();
 
-    const picker = new window.google.picker.PickerBuilder()
-      .enableFeature(window.google.picker.Feature.NAV_HIDDEN)
+    const builder = new window.google.picker.PickerBuilder()
+      .enableFeature(window.google.picker.Feature.NAV_HIDDEN);
+    if (options.multiple) builder.enableFeature(window.google.picker.Feature.MULTISELECT_ENABLED);
+    const picker = builder
       .setAppId(getGDriveClientId().split('-')[0])
       .setOAuthToken(token)
       .addView(docsView)
@@ -619,15 +621,14 @@ async function pickDriveLink(opts) {
       .setTitle(options.title || '도면 파일 선택')
       .setCallback((data) => {
         if (data.action === window.google.picker.Action.PICKED) {
-          const doc = data.docs[0];
-          // Drive 공유 링크 형식으로 반환
-          const url = doc.url || `https://drive.google.com/file/d/${doc.id}/view?usp=drivesdk`;
-          resolve({
+          // Drive 공유 링크 형식으로 반환 (multiple 이면 배열)
+          const links = data.docs.map(doc => ({
             id: doc.id,
             name: doc.name,
             mimeType: doc.mimeType,
-            url,
-          });
+            url: doc.url || `https://drive.google.com/file/d/${doc.id}/view?usp=drivesdk`,
+          }));
+          resolve(options.multiple ? links : links[0]);
         } else if (data.action === window.google.picker.Action.CANCEL) {
           reject(new Error('취소되었습니다'));
         }

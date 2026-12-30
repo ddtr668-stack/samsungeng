@@ -1490,3 +1490,14 @@ button.xr-node:hover{background:var(--surface-2)}
   .sf-checks label{min-height:44px}
 }
 @media screen and (max-width:480px){.sf-checks.grid{grid-template-columns:1fr}}
+
+/* ═══ 현장설치정보: 도면 링크 여러 개 (v3.64) ═══ */
+.dw-row{display:grid;grid-template-columns:16px minmax(0,2fr) minmax(0,3fr) auto auto;gap:6px;align-items:center}
+.dw-row .sf-act{width:32px;height:32px;border-radius:7px}
+.dw-no{font-size:11px;font-weight:700;color:var(--ink-3);text-align:center}
+@media screen and (max-width:560px){
+  .dw-row{grid-template-columns:16px minmax(0,1fr) auto auto}
+  .dw-row input[type=url]{grid-column:2/-1;grid-row:2}
+}
+.dw-dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+@media screen and (max-width:560px){.dw-dates{grid-template-columns:1fr;gap:4px}.dw-dates>span{display:none}}

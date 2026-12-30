@@ -747,7 +747,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
             <>
               <h1>{c.projectName || '(프로젝트명 없음)'}</h1>
               <div className="meta">
-                <span>거래처 · <b>{c.client}</b>{usesSupabase() && <button type="button" className="company-open no-print" onClick={() => setCompany('client')}>등록증 · 정보</button>}</span>
+                <span>거래처 · <b>{c.client}</b>{clientInfo.bizNo ? <span className="tnum" style={{marginLeft:6,color:'var(--ink-3)'}}>{clientInfo.bizNo}</span> : null}{usesSupabase() && <button type="button" className="company-open no-print" onClick={() => setCompany('client')}>등록증 · 정보</button>}</span>
                 <ManagerField contract={c} onUpdated={onUpdated}/>
                 <span>계약일 · <b>{fmtDate(c.contractDate)}</b></span>
                 {(c.subcontractor || usesSupabase()) && <span>도급 · <b>{c.subcontractor || '직시공'}</b>{usesSupabase() && <button type="button" className="company-open no-print" onClick={() => setCompany('sub')}>{c.subcontractor ? '등록증 · 정보' : '업체 넣기'}</button>}</span>}
@@ -981,39 +981,8 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
       {/* 재무 정보 + 현장 자료 업로드 */}
       <div className="detail-grid">
         <div className="card pad-lg">
-          <CardHead title="계약 세부 정보" sub="각 항목을 클릭 편집하거나 아이콘으로 수정할 수 있습니다"/>
+          {/* 계약번호·계약월·거래처·사업 부문·프로젝트명은 화면 위쪽과 겹쳐서 뺌 (v3.64) */}
           <div className="field-grid">
-            <div className="field">
-              <div className="label">계약번호</div>
-              <div className="value mono">{contractCode(c)}</div>
-            </div>
-            <InlineField
-              field="contractDate" label="계약월" type="date"
-              value={c.contractDate ? c.contractDate.substring(0,10) : ''}
-              mono
-              inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-              onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-            />
-            <InlineField
-              field="client"
-              label={<>거래처{clientInfo.bizNo ? <span style={{fontSize:10.5,color:'var(--ink-3)',marginLeft:6,fontWeight:500,letterSpacing:0}}>· {clientInfo.bizNo}</span> : ''}</>}
-              value={<b>{c.client}</b>}
-              inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-              onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-            />
-            <div className="field">
-              <div className="label">사업 부문</div>
-              <div className="value"><CatTag cat={c.category}/></div>
-            </div>
-
-            {/* 프로젝트명 */}
-            <InlineField
-              field="projectName" label="프로젝트명" value={c.projectName}
-              fullWidth
-              inlineField={inlineField} inlineValue={inlineValue} setInlineValue={setInlineValue}
-              onEdit={startInlineEdit} onSave={saveInlineEdit} onCancel={cancelInlineEdit} saving={saving}
-            />
-
             {/* 현장설치정보 요약 카드 (박스 옆 버튼으로 모달 열기) */}
             <div className="field" style={{gridColumn:'span 2', marginTop:4}}>
               <SiteInfoSummaryCard

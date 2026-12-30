@@ -7,6 +7,20 @@
 
 const BIGO_DEFAULTS = ['유선리모컨', '무선리모컨', 'DMS', '중앙제어기', '철거공사'];
 
+// ─── 도면 링크 여러 개 (v3.64) ───
+// 저장 형식: 한 줄에 하나씩 '설명 https://…' (설명이 없으면 링크만 → 예전 한 개짜리 값과 같음)
+const isLinkUrl = (u) => /^https?:\/\//i.test(u || '');
+const parseDrawings = (raw) => String(raw || '').split(/[\n\r]+/).map(line => {
+  const t = line.trim();
+  const m = t.match(/^(.*?)\s*(https?:\/\/\S+)$/i);
+  return m ? { name: m[1].trim(), url: m[2] } : { name: '', url: t };
+}).filter(d => d.url);
+// 같은 파일이면 주소 뒤쪽(view?usp=…)이 달라도 같은 것으로 봄
+const driveFileKey = (u) => { const m = String(u || '').match(/\/d\/([\w-]{10,})/); return m ? m[1] : String(u || '').trim(); };
+const drawingLine = (d) => [String(d.name || '').replace(/\s+/g, ' ').trim(), String(d.url || '').trim()].filter(Boolean).join(' ');
+// 링크 없이 설명만 적은 줄은 저장하지 않음
+const filledDrawings = (list) => (list || []).filter(d => String(d.url || '').trim());
+
 // ─── siteInfo 문자열 → 구조화 데이터 파싱 ───
 const parseSiteInfoFull = (raw) => {
   const out = {
@@ -39,7 +53,7 @@ const parseSiteInfoFull = (raw) => {
       if (m2) { out.startDate = m2[1]; out.endDate = m2[2]; }
     }
     else if (/^담당자/.test(key)) out.manager = val;
-    else if (/^도면/.test(key)) out.drawing = val;
+    else if (/^도면/.test(key)) out.drawing += (out.drawing ? '\n' : '') + val;
     else if (/^비고/.test(key)) {
       const items = val.split(/\s*,\s*/).filter(Boolean);
       items.forEach(it => {
@@ -61,10 +75,26 @@ const buildSiteInfoText = (form) => {
     lines.push(`ㆍ공사일정: ${form.startDate || '?'} ~ ${form.endDate || '?'}`);
   }
   if (form.manager) lines.push(`ㆍ담당자: ${form.manager}`);
-  if (form.drawing) lines.push(`ㆍ도면: ${form.drawing}`);
+  const drawings = filledDrawings(form.drawings || parseDrawings(form.drawing));
+  drawings.forEach((d, i) => lines.push(`ㆍ도면${drawings.length > 1 ? i + 1 : ''}: ${drawingLine(d)}`));
   const bigoAll = [...(form.bigoChecked || []), ...(form.bigoExtra || [])];
   if (bigoAll.length) lines.push(`ㆍ비고: ${bigoAll.join(', ')}`);
   return lines.join('\n');
+};
+
+// 클립보드 복사 (안 되는 브라우저는 예전 방식으로) → 성공 여부
+const copySiteText = async (text) => {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta);
+    return ok;
+  }
 };
 
 // ─── 모달 본체 ───
@@ -73,11 +103,13 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
     () => parseSiteInfoFull(contract?.siteInfo || contract?.note || ''),
     [contract?.no, open]
   );
-  // 시트에 R열(drawing)이 별도로 있으면 우선
-  const initialDrawing = contract?.drawing || initial.drawing || '';
+  // 시트에 R열(drawing)이 별도로 있으면 우선 · 줄이 하나도 없으면 빈 줄 하나
+  const rowId = useRef(0);
+  const newRow = (d) => ({ name: '', url: '', ...d, id: ++rowId.current });
+  const toRows = (raw) => { const l = parseDrawings(raw); return (l.length ? l : [{}]).map(newRow); };
 
   const [form, setForm] = useState(initial);
-  const [drawingInput, setDrawingInput] = useState(initialDrawing);
+  const [drawings, setDrawings] = useState(() => toRows(contract?.drawing || initial.drawing));
   const [newBigo, setNewBigo] = useState('');
   const [pickingDrive, setPickingDrive] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -87,7 +119,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
     // 모달이 열릴 때마다 계약 데이터 재파싱
     const fresh = parseSiteInfoFull(contract?.siteInfo || contract?.note || '');
     setForm(fresh);
-    setDrawingInput(contract?.drawing || fresh.drawing || '');
+    setDrawings(toRows(contract?.drawing || fresh.drawing));
     setNewBigo('');
     setCopied(false);
   }, [open, contract?.no, contract?.siteInfo, contract?.note, contract?.drawing]);
@@ -118,23 +150,20 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
   };
 
   // 프리뷰 텍스트 (drawing은 별도 필드도 있지만 텍스트에도 포함)
-  const previewText = buildSiteInfoText({ ...form, drawing: drawingInput });
+  const previewText = buildSiteInfoText({ ...form, drawings });
+
+  const setDrawing = (id, patch) => setDrawings(prev => prev.map(d => d.id === id ? { ...d, ...patch } : d));
+  const addDrawing = () => setDrawings(prev => [...prev, newRow()]);
+  const removeDrawing = (id) => setDrawings(prev => {
+    const rest = prev.filter(d => d.id !== id);
+    return rest.length ? rest : [newRow()];
+  });
 
   // 복사하기
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(previewText);
+    if (await copySiteText(previewText)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
-    } catch (e) {
-      // fallback
-      const ta = document.createElement('textarea');
-      ta.value = previewText;
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); setCopied(true); setTimeout(()=>setCopied(false),1600); }
-      catch {}
-      document.body.removeChild(ta);
     }
   };
 
@@ -146,8 +175,14 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
     }
     setPickingDrive(true);
     try {
-      const picked = await window.pickDriveLink({ title: '도면 파일 선택' });
-      if (picked && picked.url) setDrawingInput(picked.url);
+      const picked = await window.pickDriveLink({ title: '도면 파일 선택 (여러 개 가능)', multiple: true });
+      setDrawings(prev => {
+        const kept = prev.filter(d => d.url.trim() || d.name.trim());
+        const have = new Set(kept.map(d => driveFileKey(d.url)));
+        const added = (picked || []).filter(f => f.url && !have.has(driveFileKey(f.url))).map(f => newRow({ name: f.name || '', url: f.url }));
+        const next = [...kept, ...added];
+        return next.length ? next : [newRow()];
+      });
     } catch (e) {
       const msg = e && e.message || '알 수 없는 오류';
       if (!/취소/.test(msg)) alert('Drive 선택 실패: ' + msg);
@@ -161,9 +196,46 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
     const siteInfoStr = previewText;
     await onSave({
       siteInfo: siteInfoStr,
-      drawing: drawingInput || '',
+      drawing: filledDrawings(drawings).map(drawingLine).join('\n'),
     });
   };
+
+  const footer = (
+        <div style={{display:'flex',justifyContent:'center',gap:12,width:'100%'}}>
+          <button
+            onClick={handleCopy}
+            disabled={!previewText}
+            style={{
+              padding:'10px 22px',fontSize:13,fontWeight:700,
+              background: copied ? '#22A96A' : '#F5B301',
+              color:'#fff',border:0,borderRadius:7,
+              cursor: previewText ? 'pointer' : 'not-allowed',
+              opacity: previewText ? 1 : 0.5,
+              display:'inline-flex',alignItems:'center',gap:6,
+              minWidth:100,justifyContent:'center',
+              transition:'background .15s',
+            }}
+          >
+            {copied ? (
+              <>
+                <Icon name="check" size={13} stroke={2.4}/>복사됨
+              </>
+            ) : '복사하기'}
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            style={{
+              padding:'10px 22px',fontSize:13,fontWeight:700,
+              background:'#22A96A',color:'#fff',border:0,borderRadius:7,
+              cursor: saving ? 'wait' : 'pointer',
+              minWidth:120,
+            }}
+          >
+            {saving ? '저장 중…' : '현장정보 저장'}
+          </button>
+        </div>
+  );
 
   // ─── 스타일 ───
   const rowStyle = {
@@ -196,29 +268,21 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
   const dateStyle = { ...inputStyle, fontFamily: 'ui-monospace,Menlo,monospace' };
 
   return (
-    <div className="modal-backdrop" {...backdropClose(onClose)}>
-      <BackClose onClose={onClose}/>
-      <div className="modal modal-wide" style={{maxWidth: 780}}>
-        {/* 헤드 */}
-        <div className="modal-head">
-          <div>
-            <div className="modal-title" style={{display:'flex',alignItems:'center',gap:8}}>
-              <span style={{
-                display:'inline-flex',alignItems:'center',justifyContent:'center',
-                width:26,height:26,borderRadius:6,background:'var(--green-50)',
-                border:'1px solid #C9DFD1',color:'var(--green-800)',fontSize:14
-              }}>🏗️</span>
-              현장설치정보
-            </div>
-            <div className="modal-sub">계약 {contractCode(contract)} · {contract?.client || ''}</div>
-          </div>
-          <button className="modal-close" onClick={onClose} aria-label="닫기">
-            <Icon name="x" size={16}/>
-          </button>
-        </div>
-
-        {/* 바디 */}
-        <div className="modal-body" style={{padding:'18px 22px', maxHeight:'70vh', overflowY:'auto'}}>
+    <Modal
+      open={open}
+      onClose={() => { if (!pickingDrive) onClose(); }}   /* Drive 선택창에서 누른 Esc 로 이 창까지 닫히지 않게 */
+      width={780}
+      title={<><span style={{
+        display:'inline-flex',alignItems:'center',justifyContent:'center',marginRight:8,
+        width:26,height:26,borderRadius:6,background:'var(--green-50)',
+        border:'1px solid #C9DFD1',color:'var(--green-800)',fontSize:14
+      }}>🏗️</span>현장설치정보</>}
+      subtitle={`계약 ${contractCode(contract)} · ${contract?.client || ''}`}
+      footer={footer}
+    >
+          <datalist id="drawing-desc-list">
+            {['냉난방 도면', '배관 도면', '전기 도면', '평면도', '장비 배치도', '준공 도면'].map(x => <option key={x} value={x}/>)}
+          </datalist>
           {/* 현장명 */}
           <div style={rowStyle}>
             <div style={labelStyle}><span style={{color:'var(--ink-1)'}}>■</span>현장명:</div>
@@ -275,7 +339,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
           {/* 공사일정 */}
           <div style={rowStyle}>
             <div style={labelStyle}><span style={{color:'var(--ink-3)'}}>ㆍ</span>공사일정:</div>
-            <div style={{display:'grid',gridTemplateColumns:'1fr auto 1fr',gap:8,alignItems:'center'}}>
+            <div className="dw-dates">
               <input
                 type="date"
                 value={form.startDate}
@@ -310,35 +374,37 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
               <span style={{color:'var(--ink-3)'}}>ㆍ</span>도면:
             </div>
             <div>
-              <div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:6}}>
-                <input
-                  type="url"
-                  value={drawingInput}
-                  onChange={e => setDrawingInput(e.target.value)}
-                  placeholder="https://drive.google.com/... (링크 붙여넣기 또는 Drive에서 선택)"
-                  style={{...inputStyle, fontFamily:'ui-monospace,Menlo,monospace', fontSize:12}}
-                />
+              <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                {drawings.map((d, i) => (
+                  <div key={d.id} className="dw-row">
+                    <span className="dw-no">{i + 1}</span>
+                    <input type="text" value={d.name} aria-label={`도면 ${i + 1} 설명`} placeholder="설명 (예: 냉난방 도면)" list="drawing-desc-list"
+                      onChange={e => setDrawing(d.id, { name: e.target.value })}
+                      style={{...inputStyle, fontSize:12}}/>
+                    <input type="url" value={d.url} aria-label={`도면 ${i + 1} 링크`} placeholder="https://drive.google.com/... 링크 붙여넣기"
+                      onChange={e => setDrawing(d.id, { url: e.target.value })}
+                      style={{...inputStyle, fontSize:12}}/>
+                    {isLinkUrl(d.url.trim())
+                      ? <a className="sf-act" href={d.url.trim()} target="_blank" rel="noreferrer" title="새 창에서 열기" aria-label={`도면 ${i + 1} 새 창에서 열기`}><Icon name="external" size={12}/></a>
+                      : <span className="sf-act" aria-hidden="true" style={{opacity:.35,cursor:'default'}}><Icon name="external" size={12}/></span>}
+                    <button type="button" className="sf-act danger" title="이 도면 링크 빼기" aria-label={`도면 ${i + 1} 빼기`} onClick={() => removeDrawing(d.id)}>
+                      <Icon name="x" size={12}/>
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:6,marginTop:8}}>
+                <button type="button" className="sf-btn" onClick={addDrawing}>+ 링크 추가</button>
                 <button
+                  type="button" className="sf-btn"
                   onClick={handleDrivePick}
                   disabled={pickingDrive}
-                  title="Google Drive에서 도면 파일 선택"
-                  style={{
-                    padding:'0 12px',fontSize:12,fontWeight:600,
-                    border:'1px solid #c8dbe5',background:pickingDrive?'var(--surface-2)':'#f0f7fb',
-                    color:'#1a5490',borderRadius:7,cursor:pickingDrive?'wait':'pointer',
-                    whiteSpace:'nowrap',display:'flex',alignItems:'center',gap:5,
-                  }}
+                  title="Google Drive에서 도면 파일 선택 (여러 개 가능)"
+                  style={{borderColor:'#c8dbe5',background:'#f0f7fb',color:'#1a5490'}}
                 >
-                  {pickingDrive ? '⏳' : '📁'} Drive에서 선택
+                  {pickingDrive ? '⏳' : '📁'} Drive에서 선택 (여러 개)
                 </button>
               </div>
-              {drawingInput && (
-                <a href={drawingInput} target="_blank" rel="noreferrer"
-                   style={{display:'inline-flex',alignItems:'center',gap:4,marginTop:6,fontSize:11,color:'#1a5490',textDecoration:'none'}}>
-                  <Icon name="external" size={10}/>
-                  <span style={{overflow:'hidden',textOverflow:'ellipsis',maxWidth:400,whiteSpace:'nowrap'}}>새 창에서 열기</span>
-                </a>
-              )}
             </div>
           </div>
 
@@ -443,45 +509,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
               }}>{previewText}</pre>
             </div>
           )}
-        </div>
-
-        {/* 푸터 */}
-        <div className="modal-foot" style={{justifyContent:'center',gap:12,padding:'14px 22px'}}>
-          <button
-            onClick={handleCopy}
-            disabled={!previewText}
-            style={{
-              padding:'10px 22px',fontSize:13,fontWeight:700,
-              background: copied ? '#22A96A' : '#F5B301',
-              color:'#fff',border:0,borderRadius:7,
-              cursor: previewText ? 'pointer' : 'not-allowed',
-              opacity: previewText ? 1 : 0.5,
-              display:'inline-flex',alignItems:'center',gap:6,
-              minWidth:100,justifyContent:'center',
-              transition:'background .15s',
-            }}
-          >
-            {copied ? (
-              <>
-                <Icon name="check" size={13} stroke={2.4}/>복사됨
-              </>
-            ) : '복사하기'}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            style={{
-              padding:'10px 22px',fontSize:13,fontWeight:700,
-              background:'#22A96A',color:'#fff',border:0,borderRadius:7,
-              cursor: saving ? 'wait' : 'pointer',
-              minWidth:120,
-            }}
-          >
-            {saving ? '저장 중…' : '현장정보 저장'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 
@@ -492,9 +520,16 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
     () => parseSiteInfoFull(contract?.siteInfo || contract?.note || ''),
     [contract?.siteInfo, contract?.note]
   );
-  const drawing = contract?.drawing || site.drawing || '';
+  const drawings = parseDrawings(contract?.drawing || site.drawing);
   const bigoAll = [...site.bigoChecked, ...site.bigoExtra];
-  const hasAny = site.siteName || site.product || site.address || site.startDate || site.manager || drawing || bigoAll.length;
+  const [copied, setCopied] = useState(false);
+  const copyAll = async () => {
+    if (await copySiteText(buildSiteInfoText({ ...site, drawings }))) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } else alert('복사하지 못했습니다. [수정] 창의 미리보기 글자를 직접 복사해 주세요.');
+  };
+  const hasAny = site.siteName || site.product || site.address || site.startDate || site.manager || drawings.length || bigoAll.length;
 
   const rowIconStyle = {
     display:'inline-flex',alignItems:'center',justifyContent:'center',
@@ -526,6 +561,24 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
             시공 현장 · 담당자 · 도면 · 비고
           </div>
         </div>
+        <div className="no-print" style={{display:'flex',gap:6,flexShrink:0}}>
+        {hasAny ? (
+          <button
+            type="button"
+            onClick={copyAll}
+            title="현장설치정보 전체를 글자로 복사 (카톡·문자에 붙여넣기)"
+            style={{
+              padding:'6px 12px',fontSize:11.5,fontWeight:700,minWidth:64,justifyContent:'center',
+              background: copied ? 'var(--green-50)' : '#fff',
+              color: copied ? 'var(--green-800)' : 'var(--ink-2)',
+              border:'1px solid ' + (copied ? '#C9DFD1' : 'var(--line-2)'),borderRadius:6,
+              cursor:'pointer',display:'inline-flex',alignItems:'center',gap:5,
+            }}
+          >
+            <Icon name={copied ? 'check' : 'file'} size={11} stroke={2.2}/>
+            {copied ? '복사됨' : '복사'}
+          </button>
+        ) : null}
         <button
           onClick={onEdit}
           className="no-print"
@@ -538,6 +591,7 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
           <Icon name="edit" size={11} stroke={2.2}/>
           {hasAny ? '수정' : '입력'}
         </button>
+        </div>
       </div>
 
       {!hasAny ? (
@@ -591,20 +645,19 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
               <span style={valueStyle}>{site.manager}</span>
             </div>
           )}
-          {drawing && (
+          {drawings.length > 0 && (
             <div style={rowStyle}>
               <span style={rowIconStyle}>📐</span>
-              <span style={labelStyle}>도면</span>
-              <a href={drawing} target="_blank" rel="noreferrer"
-                 style={{
-                   ...valueStyle, color:'#1a5490', textDecoration:'none',
-                   display:'inline-flex',alignItems:'center',gap:4,
-                   overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',
-                 }}
-                 title={drawing}>
-                <Icon name="external" size={10}/>
-                <span style={{overflow:'hidden',textOverflow:'ellipsis'}}>Drive 링크 열기</span>
-              </a>
+              <span style={labelStyle}>도면{drawings.length > 1 ? ` (${drawings.length})` : ''}</span>
+              <span style={{display:'flex',flexDirection:'column',alignItems:'flex-start',gap:4,minWidth:0}}>
+                {drawings.map((d, i) => isLinkUrl(d.url) ? (
+                  <a key={i} href={d.url} target="_blank" rel="noreferrer" title={d.url}
+                    style={{...valueStyle, color:'#1a5490', textDecoration:'none', display:'inline-flex', alignItems:'center', gap:4, maxWidth:'100%'}}>
+                    <Icon name="external" size={10}/>
+                    <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{d.name || (drawings.length > 1 ? `도면 ${i + 1} 열기` : 'Drive 링크 열기')}</span>
+                  </a>
+                ) : <span key={i} style={valueStyle}>{d.url}</span>)}
+              </span>
             </div>
           )}
           {bigoAll.length > 0 && (
