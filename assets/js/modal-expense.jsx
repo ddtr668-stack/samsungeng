@@ -98,8 +98,10 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
   // 저장된 회차·계약 내역·엑셀 가져오기 등 어디서 들어와도 여기서 한 번에 정리됨
   useEffect(() => {
     const fix = typeof window.cleanProductRows === 'function' ? window.cleanProductRows(productItems, productSummary) : null;
-    if (fix) { setProductItems(fix.items); setProductSummary(fix.summary); }
-  }, [productItems]);
+    if (fix) { setProductItems(fix.items); setProductSummary(fix.summary); return; }
+    const next = typeof window.syncProductSummary === 'function' ? window.syncProductSummary(productItems, productSummary) : null;
+    if (next) setProductSummary(next);
+  }, [productItems, productSummary]);
   const [productFilename, setProductFilename] = useState('');
   const [installFilename, setInstallFilename] = useState('');
   const [productFileUrl, setProductFileUrl] = useState('');   // 마지막으로 가져오거나(Drive)/올린(PC 자동저장) 파일의 열람 링크
@@ -596,9 +598,10 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
 
   // ─── 계산 ───
   const installTotal = installItems.reduce((s, r) => s + (Number(r.qty)||0) * (Number(r.unitPrice)||0), 0);
-  const productTotal = productSummary
-    ? productSummary.totalMaterial
-    : productItems.reduce((s, r) => s + (Number(r.qty)||0) * (Number(r.unitPrice)||0), 0);
+  // 품목 줄이 있으면 항상 표 아래 합계와 같은 계산 (저장돼 있던 요약 값은 줄이 없을 때만 사용)
+  const productTotal = productItems.length
+    ? productItems.reduce((s, r) => s + (Number(r.qty)||0) * (Number(r.unitPrice)||0), 0)
+    : (productSummary ? productSummary.totalMaterial : 0);
   const etcTotal = etcItems.reduce((s, r) => s + (Number(r.amount)||0), 0);
   const commissionTotal = commissionItems.reduce((s, r) => s + (Number(r.amount)||0), 0);
   const requestAmount = Number(form.requestAmount) || 0;
@@ -1529,7 +1532,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
               <ItemsTable
                 mode="product"
                 items={productItems}
-                setItems={setProductItems}
+                setItems={v => { const next = typeof v === 'function' ? v(productItems) : v; setProductItems(next); if (!next.length) setProductSummary(null); }}
                 filename={productFilename}
                 onClear={() => { setProductItems([]); setProductSummary(null); setProductFilename(''); }}
               />

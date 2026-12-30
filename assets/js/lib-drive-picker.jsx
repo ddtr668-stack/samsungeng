@@ -512,6 +512,17 @@ function cleanProductRows(items, summary) {
     effectiveDc: totalList > 0 ? 1 - (totalMaterial / totalList) : 0 } };
 }
 
+// 표에서 줄을 고치거나 지우면 요약(재료비·출고가 합계·DC)도 표와 같게 다시 계산
+// 바뀐 것이 없으면 null
+function syncProductSummary(items, summary) {
+  if (!summary || !Array.isArray(items) || !items.length) return null;
+  const totalMaterial = items.reduce((s, r) => s + num(r.qty) * num(r.unitPrice), 0);
+  const totalList = items.reduce((s, r) => s + num(r.qty) * num(r.listPrice), 0);
+  if (totalMaterial === summary.totalMaterial && totalList === summary.totalList) return null;
+  return { ...summary, totalMaterial, totalList,
+    effectiveDc: totalList > 0 ? 1 - (totalMaterial / totalList) : 0 };
+}
+
 // ─── 설치비 내역서 파서 ───
 // 컬럼: A품목 B규격 C수량 D단위 E단가 F금액 G비고
 // 헤더 1행, 데이터 2행부터, "합계" 행은 자동 제외
@@ -653,7 +664,7 @@ Object.assign(window, {
   pickFromDrive, pickFromLocal, pickDriveLink,
   // 파싱
   xlsxToSheets, parseInstallXlsx, parseProductXlsx,
-  isTotalRowName, cleanProductRows,
+  isTotalRowName, cleanProductRows, syncProductSummary,
   loadXlsxLib,
   // ─── SiteFoldersCard 등에서 재사용할 저수준 헬퍼 ───
   loadGoogleApis,
