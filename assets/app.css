@@ -1448,3 +1448,45 @@ button.xr-node:hover{background:var(--surface-2)}
   .kpi-half .who + span::before{content:none}
   .kpi-half .kh-btn{min-height:34px}
 }
+
+/* ═══ 현장 자료 폴더: 선택 생성 · 이름 변경 · 삭제 (v3.63) ═══ */
+.sf-project{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--green-50);border:1px solid #C9DFD1;border-radius:8px;color:var(--green-800)}
+.sf-project>div>a{display:block;font-size:12px;font-weight:700;color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-act{width:26px;height:26px;padding:0;flex-shrink:0;display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink-3);cursor:pointer;text-decoration:none}
+.sf-act:hover{background:var(--surface-2);color:var(--ink-1)}
+.sf-act.danger{color:#9A3B28;border-color:#E3C9C0}
+.sf-act.danger:hover{background:#FBF1EE}
+.sf-act:disabled{opacity:.5;cursor:wait}
+.sf-panel{margin:8px 0;padding:12px;background:var(--green-25);border:1px solid #C9DFD1;border-radius:7px;display:flex;flex-direction:column;gap:10px;font-size:12px;color:var(--ink-2)}
+.sf-panel label{display:flex;flex-direction:column;gap:4px;font-weight:600;color:var(--green-800)}
+.sf-panel input[type=text]{height:34px;width:100%;box-sizing:border-box;padding:0 10px;border:1px solid var(--green-500);border-radius:7px;background:#fff;font:inherit;font-size:13px;font-weight:500;color:var(--ink-1)}
+.sf-panel p{margin:3px 0 0;word-break:keep-all;overflow-wrap:anywhere}
+.sf-panel.danger{background:#FBF1EE;border-color:#E3C9C0}
+.sf-panel.danger b{color:#8A2F1D;font-size:12.5px}
+.sf-panel label.sf-agree{flex-direction:row;align-items:center;gap:8px;color:var(--ink-1);cursor:pointer}
+.sf-agree input{width:16px;height:16px;margin:0;accent-color:#9A3B28;flex-shrink:0}
+.sf-panel-foot{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.sf-panel-foot>span{flex:1;min-width:0;font-size:11px;color:var(--ink-3)}
+.sf-btn{height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:7px;background:#fff;color:var(--ink-2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.sf-btn.primary{background:var(--green-800);border-color:var(--green-800);color:#F5F1E4}
+.sf-btn.del{background:#9A3B28;border-color:#9A3B28;color:#fff}
+.sf-btn:disabled,.sf-create:disabled{background:var(--line);border-color:var(--line);color:#5C6059;cursor:not-allowed}
+.sf-checks{display:flex;flex-direction:column;gap:6px}
+.sf-checks.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sf-checks label{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12.5px;font-weight:600;color:var(--ink-1);cursor:pointer;word-break:keep-all}
+.sf-checks label.on{background:var(--green-50);border-color:#8FB59E}
+.sf-checks input{width:16px;height:16px;margin:0;accent-color:var(--green-800);flex-shrink:0}
+.sf-create{height:40px;border:0;border-radius:8px;background:var(--green-800);color:#F5F1E4;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.sf-add,.sf-new-name{padding:12px;background:var(--surface-2);border:1px dashed var(--line-3);border-radius:8px}
+.sf-add{margin-top:10px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.sf-new{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.sf-new-name span{display:block;font-size:11px;font-weight:600;color:var(--ink-3)}
+.sf-new-head{display:flex;align-items:center;justify-content:space-between}
+.sf-new-head em{font-style:normal;color:var(--green-600)}
+.sf-new p{margin:0;font-size:11px;color:var(--ink-3);text-align:center}
+@media screen and (max-width:760px){
+  .sf-act{width:34px;height:34px}
+  .sf-btn{height:38px}
+  .sf-checks label{min-height:44px}
+}
+@media screen and (max-width:480px){.sf-checks.grid{grid-template-columns:1fr}}

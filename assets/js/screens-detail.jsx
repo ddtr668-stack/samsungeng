@@ -1153,7 +1153,7 @@ const ScreenDetail = ({ data, contractNo, onBack, onOpenExpense, onOpenSubcontra
 
         <div className="vstack">
           {/* 현장 자료 폴더 (Drive 연동) */}
-          <SiteFoldersCard contract={c}/>
+          <SiteFoldersCard contract={c} contracts={[...(data.contracts || []), ...(data.cancelledContracts || [])]}/>
 
           {/* 같은 거래처 계약 */}
           {otherByClient.length > 0 && (
