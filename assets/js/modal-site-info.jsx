@@ -221,7 +221,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
   };
 
   const footer = (
-        <div style={{display:'flex',justifyContent:'center',gap:12,width:'100%'}}>
+        <div style={{display:'flex',justifyContent:'center',flexWrap:'wrap',gap:12,width:'100%'}}>
           <button
             onClick={handleCopy}
             disabled={!previewText}
@@ -242,6 +242,7 @@ const SiteInfoModal = ({ open, contract, onClose, onSave, saving }) => {
               </>
             ) : '복사하기'}
           </button>
+          <KakaoShareButton siteName={form.siteName} drawings={drawings} style={{height:'auto',padding:'10px 18px',fontSize:13,borderRadius:7}}/>
           <button
             onClick={handleSave}
             disabled={saving}
@@ -602,7 +603,7 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
             시공 현장 · 담당자 · 도면 · 비고
           </div>
         </div>
-        <div className="no-print" style={{display:'flex',gap:6,flexShrink:0}}>
+        <div className="no-print" style={{display:'flex',gap:6,flexWrap:'wrap',justifyContent:'flex-end'}}>
         {hasAny ? (
           <button
             type="button"
@@ -620,6 +621,7 @@ const SiteInfoSummaryCard = ({ contract, onEdit }) => {
             {copied ? '복사됨' : '복사'}
           </button>
         ) : null}
+        <KakaoShareButton siteName={site.siteName || contract?.projectName} drawings={drawings}/>
         <button
           onClick={onEdit}
           className="no-print"
