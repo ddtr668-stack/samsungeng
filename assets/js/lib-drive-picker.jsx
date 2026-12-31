@@ -346,11 +346,14 @@ function watchPickerZIndex() {
 
 // opts: { folderId?: string, title?: string } — folderId 가 있으면 Drive 전체가 아니라
 // 그 폴더(보통 계약의 Drive 현장 폴더 하위 카테고리) 안에서만 파일을 고를 수 있도록 스코프한다.
-// ─── 제품 내역 DC율 수식 (v3.75): 재료비 단가 = 출고가 × (1 − DC) ───
+// ─── 제품 내역 DC율 수식 (v3.78): 재료비 단가 = 출고가 × (1 − DC), 천 원 단위 올림 ───
+// 원 단위 아래 계산 오차(530000.0000000001 → 531000)를 없앤 뒤 올림
+window.productUnit = (listPrice, dcRate) =>
+  Math.ceil(Math.round((Number(listPrice) || 0) * (1 - (Number(dcRate) || 0)) * 100) / 100000) * 1000;
 // 단가와 출고가가 있으면 DC 는 두 값에 맞는 것을 씀 (저장된 DC 가 옛 값이면 무시)
 window.dcOf = (r) => {
   const lp = Number(r?.listPrice) || 0, up = Number(r?.unitPrice) || 0, dc = Number(r?.dcRate) || 0;
-  return lp > 0 && up > 0 && Math.abs(lp * (1 - dc) - up) > 1 ? 1 - up / lp : dc;
+  return lp > 0 && up > 0 && up !== window.productUnit(lp, dc) && Math.abs(lp * (1 - dc) - up) > 1 ? 1 - up / lp : dc;
 };
 // 출고가·DC·단가 중 하나를 고치면 나머지를 함께 계산
 window.productPatch = (r, key, val) => {
@@ -358,7 +361,7 @@ window.productPatch = (r, key, val) => {
   const lp = Number(key === 'listPrice' ? val : r.listPrice) || 0;
   const up = Number(key === 'unitPrice' ? val : r.unitPrice) || 0;
   const dc = key === 'dcRate' ? val : window.dcOf(r);
-  if (lp > 0 && (key === 'dcRate' || (key === 'listPrice' && dc))) { p.dcRate = dc; p.unitPrice = String(Math.round(lp * (1 - dc))); }
+  if (lp > 0 && (key === 'dcRate' || (key === 'listPrice' && (dc || !up)))) { p.dcRate = dc; p.unitPrice = String(window.productUnit(lp, dc)); }
   else if (lp > 0 && up > 0) p.dcRate = 1 - up / lp;
   return p;
 };
@@ -618,34 +621,51 @@ function parseInstallXlsx(sheet2d) {
 }
 
 // ─── 제품내역서 파서 ───
-// 컬럼: A품명 B모델 C단위 D수량 E단가(=재료비) F금액 G출고가 H DC(할인율 0~1)
-// 헤더 1-2행 병합, 데이터 3행부터
+// 지금 양식(v3.78): 번호 품명 모델 단위 수량 출고가 DC '재료비 단가' 재료비 — 제목 글자로 칸을 찾음
+// 예전 양식: A품명 B모델 C단위 D수량 E단가(=재료비) F금액 G출고가 H DC, 헤더 1-2행
+function findProductHeader(sheet2d) {
+  for (let i = 0; i < Math.min(sheet2d.length, 10); i++) {
+    const heads = Array.from(sheet2d[i] || [], v => String(v ?? '').replace(/\s+/g, ''));
+    const at = (test) => heads.findIndex(test);
+    const col = {
+      name: at(h => h === '품명'), model: at(h => h === '모델'), unit: at(h => h === '단위'), qty: at(h => h === '수량'),
+      list: at(h => h.startsWith('출고가')), dc: at(h => /^DC/i.test(h)),
+      price: at(h => h === '재료비단가'), amount: at(h => h === '재료비'),
+    };
+    if (col.name >= 0 && col.price >= 0 && col.qty >= 0) return { row: i, col };
+  }
+  return null;
+}
+
 function parseProductXlsx(sheet2d) {
   const items = [];
-  // 헤더가 1행 or 2행일 수 있으니, 첫 숫자 행부터 시작 검색
-  let startRow = 2;
-  for (let i = 0; i < Math.min(sheet2d.length, 5); i++) {
+  const head = findProductHeader(sheet2d);
+  const col = head ? head.col : { name: 0, model: 1, unit: 2, qty: 3, price: 4, amount: 5, list: 6, dc: 7 };
+  // 예전 양식은 헤더가 1행 or 2행일 수 있으니, 첫 숫자 행부터 시작 검색
+  let startRow = head ? head.row + 1 : 2;
+  for (let i = 0; !head && i < Math.min(sheet2d.length, 5); i++) {
     const row = sheet2d[i];
     if (row && row[0] && num(row[3]) > 0) { startRow = i; break; }
   }
   for (let i = startRow; i < sheet2d.length; i++) {
     const row = sheet2d[i];
     if (!row) continue;
-    const name = String(row[0] || '').trim();
+    const name = String(row[col.name] || '').trim();
     if (!name) continue;
     if (isTotalRowName(name)) continue;   // " 합  계 " 등 공백이 들어간 합계 행 포함
-    const qty = num(row[3]);
-    const unitPrice = num(row[4]); // 재료비 단가 (DC 반영된 실단가)
+    const qty = num(row[col.qty]);
+    const listPrice = num(row[col.list]); // 출고가 (정가)
+    const dcRate = num(row[col.dc]); // 0.47 등
+    // 재료비 단가 (DC 반영된 실단가). 수식 결과가 저장되지 않은 파일이면 출고가로 계산
+    const unitPrice = num(row[col.price]) || (head && listPrice ? window.productUnit(listPrice, dcRate) : 0);
     // 수량·단가 없이 금액만 있는 줄 = 합계/소계 줄 (이름이 달라도 제외)
     if (qty === 0 && unitPrice === 0) continue;
-    const amount = num(row[5]) || qty * unitPrice;
-    const listPrice = num(row[6]); // 출고가 (정가)
-    const dcRate = num(row[7]); // 0.47 등
+    const amount = num(row[col.amount]) || qty * unitPrice;
     if (qty === 0 && unitPrice === 0 && amount === 0) continue;
     items.push({
       name,
-      model: String(row[1] || '').trim(),
-      unit: String(row[2] || '대').trim(),
+      model: String(row[col.model] || '').trim(),
+      unit: String(row[col.unit] || '대').trim(),
       qty,
       unitPrice,        // 재료비 단가
       amount,           // 재료비 금액 = qty × unitPrice
