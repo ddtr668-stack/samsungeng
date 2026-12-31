@@ -365,7 +365,7 @@ function buildExpensePrintHtml(d) {
         <td class="r">${_pNum(u)}</td>
         <td class="r">${_pNum(q * u)}</td>
         <td class="r">${list ? _pNum(list) : ''}</td>
-        <td class="r">${r.dcRate ? (r.dcRate * 100).toFixed(0) + '%' : ''}</td>
+        <td class="r">${window.dcOf(r) ? (window.dcOf(r) * 100).toFixed(0) + '%' : ''}</td>
       </tr>`;
   }).join('');
   const productItemsTable = `<table style="margin-top:2mm">

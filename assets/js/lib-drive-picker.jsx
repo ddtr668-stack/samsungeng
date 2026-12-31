@@ -346,6 +346,42 @@ function watchPickerZIndex() {
 
 // opts: { folderId?: string, title?: string } — folderId 가 있으면 Drive 전체가 아니라
 // 그 폴더(보통 계약의 Drive 현장 폴더 하위 카테고리) 안에서만 파일을 고를 수 있도록 스코프한다.
+// ─── 제품 내역 DC율 수식 (v3.75): 재료비 단가 = 출고가 × (1 − DC) ───
+// 단가와 출고가가 있으면 DC 는 두 값에 맞는 것을 씀 (저장된 DC 가 옛 값이면 무시)
+window.dcOf = (r) => {
+  const lp = Number(r?.listPrice) || 0, up = Number(r?.unitPrice) || 0, dc = Number(r?.dcRate) || 0;
+  return lp > 0 && up > 0 && Math.abs(lp * (1 - dc) - up) > 1 ? 1 - up / lp : dc;
+};
+// 출고가·DC·단가 중 하나를 고치면 나머지를 함께 계산
+window.productPatch = (r, key, val) => {
+  const p = { [key]: val };
+  const lp = Number(key === 'listPrice' ? val : r.listPrice) || 0;
+  const up = Number(key === 'unitPrice' ? val : r.unitPrice) || 0;
+  const dc = key === 'dcRate' ? val : window.dcOf(r);
+  if (lp > 0 && (key === 'dcRate' || (key === 'listPrice' && dc))) { p.dcRate = dc; p.unitPrice = String(Math.round(lp * (1 - dc))); }
+  else if (lp > 0 && up > 0) p.dcRate = 1 - up / lp;
+  return p;
+};
+// 쉼표·% 를 붙여 보여 주는 숫자 칸. 칸을 벗어나거나 Enter 를 누를 때 계산 (입력 도중 값이 흔들리지 않게)
+const NumInput = ({ value, onCommit, percent, ...rest }) => {
+  const [typing, setTyping] = React.useState(null);
+  const num = Number(value) || 0;
+  const shown = percent
+    ? (num ? Math.round(num * 1000) / 10 + '%' : '')
+    : (value === '' || value == null ? '' : num.toLocaleString('ko-KR'));
+  const commit = () => {
+    if (typing === null) return;
+    const n = Number(typing);
+    onCommit(percent ? Math.min(100, n || 0) / 100 : (typing === '' ? '' : String(n || 0)));
+    setTyping(null);
+  };
+  return <input {...rest} inputMode="decimal" value={typing ?? shown}
+    onFocus={e => { setTyping(percent ? (num ? String(Math.round(num * 1000) / 10) : '') : String(value ?? '')); const el = e.target; setTimeout(() => el.select(), 0); }}
+    onChange={e => setTyping(e.target.value.replace(/[^0-9.]/g, ''))}
+    onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/>;
+};
+window.NumInput = NumInput;
+
 // 첨부해 둔 파일 이름으로 Drive 파일 찾기 (열람 링크가 저장되지 않은 예전 내역용)
 // 계약의 해당 폴더에 있는 것 우선, 없으면 가장 최근에 수정한 것. 없으면 null
 async function findDriveFileByName(filename, contract, categoryKey) {
