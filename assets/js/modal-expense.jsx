@@ -1604,29 +1604,6 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
                 </button>
               )}
             </>}
-            detailBanner={productSummary && (
-              <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:8, padding:'10px 12px', background:'var(--bronze-50, #FBF6E9)', border:'1px solid #ECD9AE', borderRadius:8}}>
-                <div>
-                  <div style={{fontSize:10, color:'var(--bronze-800, #8f6d3a)', fontWeight:700, letterSpacing:'0.05em', marginBottom:2}}>파일</div>
-                  {productFilename
-                    ? <button type="button" onClick={() => openAttachedFile('product')} title={`${productFilename} 열기 (새 탭)`}
-                        style={{display:'block', maxWidth:'100%', border:0, background:'transparent', padding:0, cursor:'pointer', font:'inherit', fontSize:11.5, fontWeight:600, color:'#1a5490', textDecoration:'underline', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>📄 {productFilename}</button>
-                    : <div style={{fontSize:11.5, color:'var(--ink-3)'}}>-</div>}
-                </div>
-                <div>
-                  <div style={{fontSize:10, color:'var(--bronze-800, #8f6d3a)', fontWeight:700, letterSpacing:'0.05em', marginBottom:2}}>품목 수</div>
-                  <div style={{fontSize:12.5, color:'var(--ink-1)', fontWeight:700}}>{productItems.length}건</div>
-                </div>
-                <div>
-                  <div style={{fontSize:10, color:'var(--bronze-800, #8f6d3a)', fontWeight:700, letterSpacing:'0.05em', marginBottom:2}}>출고가</div>
-                  <div style={{fontSize:12.5, color:'var(--ink-2)', fontWeight:700, fontVariantNumeric:'tabular-nums'}}>{Math.round(productSummary.totalList||0).toLocaleString()}원</div>
-                </div>
-                <div>
-                  <div style={{fontSize:10, color:'var(--bronze-800, #8f6d3a)', fontWeight:700, letterSpacing:'0.05em', marginBottom:2}}>실효 DC율</div>
-                  <div style={{fontSize:12.5, color:'var(--bronze-800, #8f6d3a)', fontWeight:700}}>{(productSummary.effectiveDc*100).toFixed(1)}%</div>
-                </div>
-              </div>
-            )}
           >
             {productItems.length === 0 && !productSummary && (
               <div style={{padding:'16px 12px', textAlign:'center', background:'#fff', border:'1.5px dashed var(--line-2)', borderRadius:8, color:'var(--ink-3)', fontSize:12}}>
