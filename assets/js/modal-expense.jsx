@@ -380,7 +380,23 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
       setSavingItems(null);
     }
   };
-  const saveItemsButton = (kind) => (
+  // 품목표를 엑셀 리스트로 받기 (화면에 보이는 내용 그대로)
+  const downloadItemList = async (kind) => {
+    const all = { product: productItems, install: installItems, etc: etcItems, commission: commissionItems }[kind] || [];
+    const rows = all.filter(r => !window.expenseRowsBlank([r]));
+    if (!rows.length) { toast?.('받을 항목이 없습니다', 'error'); return; }
+    try { await window.exportItemsXlsx({ kind, rows, projectName: contract.projectName }); }
+    catch (e) { toast?.('리스트 받기 실패: ' + errMsg(e), 'error'); }
+  };
+
+  const saveItemsButton = (kind) => (<>
+    <button
+      type="button"
+      onClick={() => downloadItemList(kind)}
+      title="아래 품목표를 엑셀 파일로 받기"
+      style={{padding:'5px 10px', fontSize:11, fontWeight:700, background:'#fff', color:'var(--green-800)', border:'1px solid var(--green-800, #1f5c3a)', borderRadius:5, cursor:'pointer'}}>
+      📥 리스트 받기
+    </button>
     <button
       onClick={() => handleSaveItems(kind)}
       disabled={!!savingItems}
@@ -389,7 +405,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
       style={{padding:'5px 10px', fontSize:11, fontWeight:700, background: savingItems===kind ? 'var(--surface-2)' : 'var(--green-800, #1f5c3a)', color: savingItems===kind ? 'var(--ink-3)' : '#fff', border:'1px solid var(--green-800, #1f5c3a)', borderRadius:5, cursor: savingItems ? 'wait' : 'pointer'}}>
       {savingItems === kind ? '⏳ 저장 중...' : '💾 내역 저장'}{itemsSavedAt[kind] && savingItems !== kind ? <span style={{fontWeight:500, opacity:.8, marginLeft:4}}>({String(itemsSavedAt[kind]).slice(5)})</span> : null}
     </button>
-  );
+  </>);
 
   // ─── 설치비 기성금액(계약 N열) = 저장된 지출품의서 설치비 + 수기 설치비 지급이력 합계 ───
   const paidSyncedRef = useRef(null);   // 마지막으로 계약에 반영한 기성금액

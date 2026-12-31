@@ -292,4 +292,65 @@ async function exportReceivablesXlsx({ rows, conditions, manager, paidRate, rate
   await _saveWorkbook(wb, `미수금_${manager || '전체'}_${st.ymd}.xlsx`);
 }
 
-Object.assign(window, { loadExcelJS, exportContractsXlsx, exportReceivablesXlsx });
+// ─── 지출품의서 내역 품목표 → 엑셀 리스트 (v3.74) ───
+// kind: 'product' | 'install' | 'etc' | 'commission' · rows: 화면 품목표 그대로
+async function exportItemsXlsx({ kind, rows, projectName }) {
+  const ExcelJS = await loadExcelJS();
+  const label = { product:'제품대', install:'설치비', etc:'기타경비', commission:'영업수수료' }[kind];
+  const num = (v) => (v === '' || v == null ? null : Number(v) || 0);
+  const text = (k, head, width) => ({ head, width, get: r => r[k] || '' });
+  const number = (k, head, width, fmt = '#,##0') => ({ head, width, fmt, get: r => num(r[k]) });
+  const priced = kind === 'product' || kind === 'install';
+  const cols = kind === 'product'
+    ? [text('name','품명',28), text('model','모델',22), text('unit','단위',8), number('qty','수량',8), number('listPrice','출고가',15),
+       { head:'DC', width:8, fmt:'0.0%', get: r => num(r.dcRate) }, number('unitPrice','재료비 단가',15)]
+    : kind === 'install'
+    ? [text('name','품명',30), text('spec','규격',16), number('qty','수량',8), text('unit','단위',8), number('unitPrice','단가',15)]
+    : [text('name','내용',34), text('unit','단위',8), number('qty','수량',8), number('amount','금액',16)];
+  const at = (head) => cols.findIndex(c => c.head === head) + 1;
+  if (priced) {
+    const q = at('수량'), p = at(kind === 'product' ? '재료비 단가' : '단가');
+    cols.push({ head: kind === 'product' ? '재료비' : '금액', width:17, fmt:'#,##0', sum:true,
+      formula: (row) => `${row.getCell(q + 1).address}*${row.getCell(p + 1).address}`,
+      result: r => (Number(r.qty)||0) * (Number(r.unitPrice)||0) });
+  } else cols[cols.length - 1].sum = true;
+  if (kind !== 'product') cols.push(text('note','비고',28));
+  cols.unshift({ head:'번호', width:7, get: (r, i) => i + 1 });
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(label, { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.width; });
+  const title = ws.getCell(1, 1); title.value = `${label} 내역 · ${projectName || ''}`; title.font = _font({ size: 15, bold: true, color: XC.green });
+  const sub = ws.getCell(2, 1); sub.value = `${XL_COMPANY} · 출력 ${_stamp().text}`; sub.font = _font({ size: 9, color: XC.ink3 });
+  const paint = (cell, c, o = {}) => {
+    cell.font = _font({ bold: o.bold, color: o.color }); cell.border = { bottom: _thin };
+    if (o.fill) cell.fill = _fill(o.fill);
+    if (c.fmt) cell.numFmt = c.fmt;
+    cell.alignment = _al(c.fmt ? 'right' : (c.head === '번호' ? 'center' : 'left'));
+  };
+  cols.forEach((c, i) => { const h = ws.getCell(4, i + 1); h.value = c.head; paint(h, c, { bold: true, color: XC.white, fill: XC.green }); });
+  rows.forEach((r, n) => {
+    const row = ws.getRow(5 + n);
+    cols.forEach((c, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = c.formula ? { formula: c.formula(row), result: c.result(r) } : c.get(r, n);
+      paint(cell, c);
+    });
+  });
+  const end = 4 + rows.length, totalRow = ws.getRow(end + 1);
+  cols.forEach((c, i) => {
+    const cell = totalRow.getCell(i + 1);
+    if (i === 1) cell.value = '합계';
+    if (c.sum) {
+      const col = ws.getColumn(i + 1).letter;
+      const total = rows.reduce((s, r) => s + (c.result ? c.result(r) : (num(r.amount) || 0)), 0);
+      cell.value = { formula: `SUM(${col}5:${col}${end})`, result: total };
+    }
+    paint(cell, c, { bold: true, fill: XC.bg2 });
+  });
+  ws.views = [{ state: 'frozen', ySplit: 4 }];
+  const safe = String(projectName || '계약').replace(/[\\/:*?"<>|]/g, '_');
+  await _saveWorkbook(wb, `${safe}_${label}_내역_${_stamp().ymd}.xlsx`);
+}
+
+Object.assign(window, { loadExcelJS, exportContractsXlsx, exportReceivablesXlsx, exportItemsXlsx });
