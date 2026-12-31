@@ -41,6 +41,15 @@ const VENDOR_FIELDS = [['bizNo','사업자번호'], ['ceo','대표자'], ['manag
 const _vendorOf = (v, name) => ({ name: v ? v.name : (name || ''), ...Object.fromEntries([...VENDOR_FIELDS.map(([f]) => f), 'address'].map(f => [f, (v && v[f]) || ''])) });
 const _sameName = (a, b) => String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
 
+// DC율(%) 칸 — 적는 동안은 입력한 글자 그대로 보여 줌 ('43.' 같은 중간 값이 지워지지 않게)
+const DcInput = ({ rate, onRate, label }) => {
+  const [typing, setTyping] = useState(null);
+  return <input className="n" inputMode="decimal" placeholder="DC%" aria-label={label}
+    value={typing ?? (rate ? String(Math.round(rate * 1000) / 10) : '')}
+    onChange={e => { const t = e.target.value.replace(/[^0-9.]/g, ''); setTyping(t); onRate(Math.min(100, Number(t) || 0) / 100); }}
+    onBlur={() => setTyping(null)}/>;
+};
+
 const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUpdated, onOpenExpense }) => {
   const toast = useToast();
   const [savedV, setSavedV] = useState([]);   // 방금 저장한 업체 (전체 새로고침은 뒤에서 늦게 옴)
@@ -117,9 +126,9 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
     if (kind.k !== 'install') rec.vendor = r.vendor.name.trim();
     if (r.itemsDirty) {
       rec.items = r.items.filter(x => !_lineBlank(x));
-      if (kind.k === 'product' && base.summary) {
+      if (kind.k === 'product') {
         const list = rec.items.reduce((s, x) => s + _cNum(x.qty) * _cNum(x.listPrice), 0), mat = itemsSum(kind);
-        rec.summary = { ...base.summary, totalMaterial: mat, totalList: list, effectiveDc: list > 0 ? 1 - mat / list : 0,
+        if (base.summary || list > 0) rec.summary = { ...(base.summary || {}), totalMaterial: mat, totalList: list, effectiveDc: list > 0 ? 1 - mat / list : 0,
           dcRate: rec.items.length ? rec.items.reduce((s, x) => s + _cNum(x.dcRate), 0) / rec.items.length : 0 };
       }
     }
@@ -187,6 +196,17 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
   const line = (i, p) => setItems(cur.k, curRow.items.map((r, n) => n === i ? { ...r, ...p } : r));
   const linePrice = (r, v) => ({ unitPrice: v, ...(cur.k === 'product' && _cNum(r.listPrice) > 0 ? { dcRate: 1 - _cNum(v) / _cNum(r.listPrice) } : {}) });
   const diff = cur ? itemsSum(cur) - _cNum(curRow.total) : 0;
+  const isProduct = sel === 'product';
+  // 출고가·DC율 (지출품의서 제품 내역서와 같은 값)
+  const listSum = isProduct ? Math.round(curRow.items.reduce((s, r) => s + _cNum(r.qty) * _cNum(r.listPrice), 0)) : 0;
+  const listMat = isProduct ? curRow.items.reduce((s, r) => s + (_cNum(r.listPrice) > 0 ? _lineAmount(cur, r) : 0), 0) : 0;
+  const setList_ = (r, i, v) => {
+    const lp = _cNum(v), p = { listPrice: v };
+    if (lp > 0 && r.dcRate) p.unitPrice = String(Math.round(lp * (1 - r.dcRate)));
+    else if (lp > 0 && _cNum(r.unitPrice) > 0) p.dcRate = 1 - _cNum(r.unitPrice) / lp;
+    line(i, p);
+  };
+  const setDc = (r, i, dc) => line(i, { dcRate: dc, ...(_cNum(r.listPrice) > 0 ? { unitPrice: String(Math.round(_cNum(r.listPrice) * (1 - dc))) } : {}) });
 
   return (
     <div className="card cost-panel no-print" ref={boxRef}>
@@ -259,12 +279,14 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
           </div>
 
           <div className="cost-lines">
-            <div className="cost-line head"><span>품명</span><span>{cur.spec[1]}</span><span>수량</span>{cur.unitPrice && <span>단가</span>}<span>금액</span><span/></div>
+            <div className={'cost-line head' + (isProduct ? ' product' : '')}><span>품명</span><span>{cur.spec[1]}</span><span>수량</span>{isProduct && <><span>출고가</span><span>DC%</span></>}{cur.unitPrice && <span>단가</span>}<span>금액</span><span/></div>
             {curRow.items.map((r, i) => (
-              <div className={'cost-line' + (cur.unitPrice ? '' : ' simple')} key={i}>
+              <div className={'cost-line' + (isProduct ? ' product' : cur.unitPrice ? '' : ' simple')} key={i}>
                 <input value={r.name || ''} placeholder="품명" aria-label={`${i + 1}번째 줄 품명`} onChange={e => line(i, { name: e.target.value })}/>
                 <input value={r[cur.spec[0]] || ''} placeholder={cur.spec[1]} aria-label={`${i + 1}번째 줄 ${cur.spec[1]}`} onChange={e => line(i, { [cur.spec[0]]: e.target.value })}/>
                 <input className="n" inputMode="decimal" value={r.qty ?? ''} placeholder="수량" aria-label={`${i + 1}번째 줄 수량`} onChange={e => line(i, { qty: e.target.value.replace(/[^0-9.-]/g, '') })}/>
+                {isProduct && <input className="n" inputMode="numeric" value={_cFmt(r.listPrice)} placeholder="출고가" aria-label={`${i + 1}번째 줄 출고가`} onChange={e => setList_(r, i, e.target.value ? String(_cNum(e.target.value)) : '')}/>}
+                {isProduct && <DcInput rate={r.dcRate} label={`${i + 1}번째 줄 DC율`} onRate={dc => setDc(r, i, dc)}/>}
                 {cur.unitPrice && <input className="n" inputMode="numeric" value={_cFmt(r.unitPrice)} placeholder="단가" aria-label={`${i + 1}번째 줄 단가`} onChange={e => line(i, linePrice(r, e.target.value ? String(_cNum(e.target.value)) : ''))}/>}
                 {cur.unitPrice ? <b className="n">{fmtKRW(Math.round(_lineAmount(cur, r)))}</b>
                   : <input className="n" inputMode="numeric" value={_cFmt(r.amount)} placeholder="금액" aria-label={`${i + 1}번째 줄 금액`} onChange={e => line(i, { amount: e.target.value ? String(_cNum(e.target.value)) : '' })}/>}
@@ -275,6 +297,7 @@ const CostPanel = ({ contract: c, pay, data, sel, onSel, onClose, onReload, onUp
           </div>
           <div className="cost-foot">
             <button type="button" className="btn-ghost" onClick={() => setItems(cur.k, [...curRow.items, { product:{ name:'', model:'', unit:'대', qty:'', unitPrice:'', listPrice:'', dcRate:0 }, install:{ name:'', spec:'', qty:'', unit:'식', unitPrice:'', note:'' } }[cur.k] || { name:'', unit:'', qty:'', amount:'', note:'', receipt:null }])}>줄 추가</button>
+            {isProduct && listSum > 0 && <span>출고가 합계 <b>{fmtKRW(listSum)}원</b> · 실효 DC율 <b style={{color:'var(--bronze-800)'}}>{((1 - listMat / listSum) * 100).toFixed(1)}%</b></span>}
             <span role="status">내역 합계 <b>{fmtKRW(itemsSum(cur))}원</b> <b style={{color: diff ? 'var(--danger)' : 'var(--pos)'}}>{diff ? `총액과 ${fmtKRW(Math.abs(diff))}원 차이` : '총액과 같음'}</b></span>
             <button type="button" className="btn-ghost" disabled={!diff} onClick={() => patch(cur.k, { total: String(itemsSum(cur)) })}>합계를 총액에 넣기</button>
             <button type="button" className="btn-primary" disabled={!!busy || !curRow.itemsDirty} onClick={() => saveItems(cur)}>{busy === 'i' + cur.k ? '저장 중…' : '세부 내역 저장'}</button>
