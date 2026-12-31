@@ -1143,7 +1143,7 @@ const PreviousRoundDropdown = ({ history, selected, onSelect }) => {
 // 5. 아이템 테이블 (설치비/제품/기타경비/수수료 공통) — 개선안 ③⑥
 // ═══════════════════════════════════════════════════════════════
 // mode: 'install' | 'product' | 'simple' (기타/수수료)
-const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onClear, showReceipt = false }) => {
+const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onClear, onOpenFile, showReceipt = false }) => {
   const isInstall = mode === 'install';
   const isProduct = mode === 'product';
   const isSimple = mode === 'simple';
@@ -1211,7 +1211,15 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
       {filename && (
         <div style={{marginBottom:6, padding:'6px 10px', background:'var(--bronze-50, #FBF6E9)', border:'1px solid #ECD9AE', borderRadius:6, fontSize:11, color:'var(--bronze-800, #8f6d3a)', display:'flex', alignItems:'center', gap:6}}>
           <span>📄</span>
-          <span style={{flex:1, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{filename}</span>
+          {onOpenFile ? (
+            <button type="button" onClick={onOpenFile} title="파일 열기 (새 탭)"
+              style={{flex:1, minWidth:0, display:'flex', alignItems:'center', gap:8, border:0, background:'transparent', padding:0, cursor:'pointer', textAlign:'left', font:'inherit', color:'#1a5490'}}>
+              <span style={{fontWeight:600, textDecoration:'underline', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{filename}</span>
+              <span style={{flexShrink:0, padding:'2px 8px', border:'1px solid #c8dbe5', borderRadius:5, background:'#fff', fontWeight:700}}>열기 ↗</span>
+            </button>
+          ) : (
+            <span style={{flex:1, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{filename}</span>
+          )}
           {onClear && (
             <button onClick={onClear} style={{border:0, background:'transparent', color:'var(--danger)', cursor:'pointer', fontSize:14, fontWeight:700}}>×</button>
           )}
@@ -1394,7 +1402,7 @@ window.lastRoundItems = (history) => {
       try { rows = JSON.parse(h[f] || '[]') || []; } catch (e) {}
       if (window.expenseRowsBlank(rows)) continue;
       const snap = h.snapshot || {};
-      out[k] = { items: rows, roundNo: h.roundNo, ...(k === 'product' ? { summary: h.productSummary || null } : {}), filename: snap[k + 'Filename'] || '' };
+      out[k] = { items: rows, roundNo: h.roundNo, ...(k === 'product' ? { summary: h.productSummary || null } : {}), filename: snap[k + 'Filename'] || '', fileUrl: snap[k + 'FileUrl'] || '' };
       break;
     }
   });

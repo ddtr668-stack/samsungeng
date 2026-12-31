@@ -340,12 +340,12 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
           const v = saved.product;
           setProductItems(rowsOf(v));
           setProductSummary(v && !Array.isArray(v) && v.summary ? v.summary : null);
-          if (v && v.filename) setProductFilename(v.filename);
+          if (v && v.filename) { setProductFilename(v.filename); setProductFileUrl(v.fileUrl || ''); }
           loaded.push('제품대');
         }
         if (!isBlank(rowsOf(saved.install)) && isBlank(cur.install)) {
           setInstallItems(rowsOf(saved.install));
-          if (saved.install && saved.install.filename) setInstallFilename(saved.install.filename);
+          if (saved.install && saved.install.filename) { setInstallFilename(saved.install.filename); setInstallFileUrl(saved.install.fileUrl || ''); }
           loaded.push('설치비');
         }
         if (!isBlank(rowsOf(saved.etc)) && isBlank(cur.etc)) { setEtcItems(rowsOf(saved.etc)); loaded.push('기타경비'); }
@@ -364,8 +364,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
     const rows = { product: productItems, install: installItems, etc: etcItems, commission: commissionItems }[kind] || [];
     // 같은 레코드에 함께 보관된 다른 값(예: 도급계약서 조건 subcontractTerms)은 그대로 두고 품목만 바꿈
     const payload = { ...(savedRecordsRef.current[kind] || {}), items: rows };
-    if (kind === 'product') { payload.summary = productSummary || null; payload.filename = productFilename || ''; }
-    if (kind === 'install') payload.filename = installFilename || '';
+    if (kind === 'product') { payload.summary = productSummary || null; payload.filename = productFilename || ''; payload.fileUrl = productFileUrl || ''; }
+    if (kind === 'install') { payload.filename = installFilename || ''; payload.fileUrl = installFileUrl || ''; }
     // 저장된 수기 지급이력은 그대로 유지
     payload.history = (savedRecordsRef.current[kind] && savedRecordsRef.current[kind].history) || [];
     setSavingItems(kind);
@@ -482,8 +482,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
     if (selectedRound) return;
     const last = window.lastRoundItems(expenseHistory), cur = itemsRef.current, done = [];
     const fill = (k, label, put) => { if (last[k] && window.expenseRowsBlank(cur[k])) { put(last[k]); done.push(`${label}(${last[k].roundNo}차)`); } };
-    fill('product', '제품대', v => { setProductItems(v.items); setProductSummary(v.summary); setProductFilename(v.filename); });
-    fill('install', '설치비', v => { setInstallItems(v.items); setInstallFilename(v.filename); });
+    fill('product', '제품대', v => { setProductItems(v.items); setProductSummary(v.summary); setProductFilename(v.filename); setProductFileUrl(v.fileUrl || ''); });
+    fill('install', '설치비', v => { setInstallItems(v.items); setInstallFilename(v.filename); setInstallFileUrl(v.fileUrl || ''); });
     fill('etc', '기타경비', v => setEtcItems(v.items));
     fill('commission', '영업수수료', v => setCommissionItems(v.items));
     if (done.length) toast?.(`지난 회차 내역 불러옴: ${done.join(' · ')}`, 'success');
@@ -559,6 +559,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
       if (snap.installVendorName !== undefined) setInstallVendorName(snap.installVendorName || '');
       setProductFilename(snap.productFilename || '');
       setInstallFilename(snap.installFilename || '');
+      setProductFileUrl(snap.productFileUrl || '');
+      setInstallFileUrl(snap.installFileUrl || '');
     }
     toast?.(`${r.roundNo}차 회차 데이터 복원됨${r.subcontractor ? ' (지급 대상 포함)' : ''}`, 'success');
   };
@@ -780,6 +782,34 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
     }
   };
 
+  // ─── 첨부한 내역서 파일 열기 (파일 이름을 누름) ───
+  const openAttachedFile = async (kind) => {
+    const filename = kind === 'install' ? installFilename : productFilename;
+    const url = kind === 'install' ? installFileUrl : productFileUrl;
+    if (url) { window.open(url, '_blank', 'noopener'); return; }
+    if (!window.hasDriveCredentials?.()) { toast?.('Google Drive 인증 정보가 없습니다. 설정 화면에서 등록해주세요.', 'error'); return; }
+    // 로그인돼 있으면 빈 탭을 먼저 열어 둠(검색 뒤에 열면 팝업이 막힘). 아니면 로그인 창이 먼저 떠야 함
+    const login = window.startDriveLoginIfNeeded?.();
+    const tab = login ? null : window.open('', '_blank');
+    try {
+      if (login) await login;
+      const found = await window.findDriveFileByName(filename, contract, kind);
+      if (!found) {
+        tab?.close();
+        toast?.(`Drive에서 '${filename}' 파일을 찾지 못했습니다. [PC]로 다시 가져오면 Drive에 저장됩니다.`, 'error');
+        return;
+      }
+      if (kind === 'install') setInstallFileUrl(found.url); else setProductFileUrl(found.url);
+      const win = tab || window.open(found.url, '_blank');
+      if (tab) tab.location.replace(found.url);
+      if (!win) toast?.('파일을 찾았습니다. 파일 이름을 한 번 더 누르면 열립니다.', 'default');
+      else if (found.count > 1 && !found.inFolder) toast?.(`같은 이름의 파일이 ${found.count}개 있어 가장 최근 파일을 열었습니다.`, 'default');
+    } catch (e) {
+      tab?.close();
+      toast?.('파일 열기 실패: ' + errMsg(e), 'error');
+    }
+  };
+
   const importInstallXlsx = async (mode) => {
     setImporting('install-' + mode);
     try {
@@ -944,7 +974,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
       includeInstall, includeProduct, includeCommission, includeEtc,
       docCategory, productAmount, commissionAmount, etcAmount,
       productVendorName, commissionVendorName, etcVendorName, installVendorName,
-      productFilename, installFilename,
+      productFilename, installFilename, productFileUrl, installFileUrl,
     },
   });
 
@@ -1506,7 +1536,10 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
               <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:8, padding:'10px 12px', background:'var(--bronze-50, #FBF6E9)', border:'1px solid #ECD9AE', borderRadius:8}}>
                 <div>
                   <div style={{fontSize:10, color:'var(--bronze-800, #8f6d3a)', fontWeight:700, letterSpacing:'0.05em', marginBottom:2}}>파일</div>
-                  <div style={{fontSize:11.5, color:'var(--ink-1)', fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}} title={productFilename}>📄 {productFilename}</div>
+                  {productFilename
+                    ? <button type="button" onClick={() => openAttachedFile('product')} title={`${productFilename} 열기 (새 탭)`}
+                        style={{display:'block', maxWidth:'100%', border:0, background:'transparent', padding:0, cursor:'pointer', font:'inherit', fontSize:11.5, fontWeight:600, color:'#1a5490', textDecoration:'underline', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>📄 {productFilename}</button>
+                    : <div style={{fontSize:11.5, color:'var(--ink-3)'}}>-</div>}
                 </div>
                 <div>
                   <div style={{fontSize:10, color:'var(--bronze-800, #8f6d3a)', fontWeight:700, letterSpacing:'0.05em', marginBottom:2}}>품목 수</div>
@@ -1534,7 +1567,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
                 items={productItems}
                 setItems={v => { const next = typeof v === 'function' ? v(productItems) : v; setProductItems(next); if (!next.length) setProductSummary(null); }}
                 filename={productFilename}
-                onClear={() => { setProductItems([]); setProductSummary(null); setProductFilename(''); }}
+                onOpenFile={() => openAttachedFile('product')}
+                onClear={() => { setProductItems([]); setProductSummary(null); setProductFilename(''); setProductFileUrl(''); }}
               />
             )}
             {productItems.length === 0 && !productSummary && (
@@ -1608,7 +1642,8 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
               items={installItems}
               setItems={setInstallItems}
               filename={installFilename}
-              onClear={() => { setInstallItems([{ name:'', spec:'', qty:'', unit:'식', unitPrice:'', note:'' }]); setInstallFilename(''); }}
+              onOpenFile={() => openAttachedFile('install')}
+              onClear={() => { setInstallItems([{ name:'', spec:'', qty:'', unit:'식', unitPrice:'', note:'' }]); setInstallFilename(''); setInstallFileUrl(''); }}
             />
           </CategoryRow>
 

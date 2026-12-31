@@ -346,6 +346,36 @@ function watchPickerZIndex() {
 
 // opts: { folderId?: string, title?: string } — folderId 가 있으면 Drive 전체가 아니라
 // 그 폴더(보통 계약의 Drive 현장 폴더 하위 카테고리) 안에서만 파일을 고를 수 있도록 스코프한다.
+// 첨부해 둔 파일 이름으로 Drive 파일 찾기 (열람 링크가 저장되지 않은 예전 내역용)
+// 계약의 해당 폴더에 있는 것 우선, 없으면 가장 최근에 수정한 것. 없으면 null
+async function findDriveFileByName(filename, contract, categoryKey) {
+  await loadGoogleApis();
+  const names = [filename];
+  // 구글 시트는 가져올 때 이름 뒤에 .xlsx 가 붙으므로 뺀 이름으로도 찾음
+  if (/\.xlsx$/i.test(filename)) names.push(filename.replace(/\.xlsx$/i, ''));
+  const quote = (v) => "'" + v.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  const params = new URLSearchParams({
+    q: `(${names.map(n => 'name = ' + quote(n)).join(' or ')}) and trashed = false`,
+    orderBy: 'modifiedTime desc', pageSize: '20',
+    fields: 'files(id,name,webViewLink,parents)',
+    supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+  });
+  const res = await driveFetch('https://www.googleapis.com/drive/v3/files?' + params);
+  if (!res.ok) throw new Error('Drive 검색 실패 (' + res.status + ')');
+  const files = (await res.json()).files || [];
+  if (!files.length) return null;
+  let folderId = null;
+  if (files.length > 1) {
+    try {
+      const cat = SITE_CATEGORIES.find(c => c.key === categoryKey);
+      const { category } = await resolveCategoryPath(contract, cat.name);
+      folderId = category?.id || null;
+    } catch (e) { /* 폴더를 못 찾으면 최근 파일 */ }
+  }
+  const hit = files.find(f => folderId && (f.parents || []).includes(folderId)) || files[0];
+  return { url: hit.webViewLink || `https://drive.google.com/file/d/${hit.id}/view`, count: files.length, inFolder: !!folderId && (hit.parents || []).includes(folderId) };
+}
+
 async function pickFromDrive(opts) {
   const options = opts || {};
   await loadGoogleApis();
@@ -675,4 +705,5 @@ Object.assign(window, {
   setDriveLoginHint,
   startDriveLoginIfNeeded,
   driveFetch,
+  findDriveFileByName,
 });
