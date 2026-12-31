@@ -1244,15 +1244,16 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
             )}
             {isProduct && (
               <>
-                <th style={{padding:'8px 10px', textAlign:'left', width:'26%'}}>품명</th>
-                <th style={{padding:'8px 10px', textAlign:'left', width:'13%'}}>모델</th>
-                <th style={{padding:'8px 10px', textAlign:'left', width:'6%'}}>단위</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'6%'}}>수량</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'14%'}}>출고가</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'8%'}}>DC%</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'14%'}}>재료비 단가</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'13%'}}>재료비</th>
-                <th style={{width:'40px'}}/>
+                <th style={{padding:'8px 4px', textAlign:'center', width:'4%', whiteSpace:'nowrap'}}>번호</th>
+                <th style={{padding:'8px 4px', textAlign:'left', width:'22%'}}>품명</th>
+                <th style={{padding:'8px 4px', textAlign:'left', width:'21%'}}>모델</th>
+                <th style={{padding:'8px 4px', textAlign:'left', width:'6%'}}>단위</th>
+                <th style={{padding:'8px 4px', textAlign:'right', width:'5%'}}>수량</th>
+                <th style={{padding:'8px 4px', textAlign:'right', width:'12%'}}>출고가</th>
+                <th style={{padding:'8px 4px', textAlign:'right', width:'6%'}}>DC%</th>
+                <th style={{padding:'8px 4px', textAlign:'right', width:'12%'}}>재료비 단가</th>
+                <th style={{padding:'8px 4px', textAlign:'right', width:'11%'}}>재료비</th>
+                <th style={{width:'28px'}}/>
               </>
             )}
             {isSimple && (
@@ -1270,8 +1271,9 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
         </thead>
         <tbody>
           {items.map((r, i) => {
-            const cellSt = { padding:'4px 6px', border:0, borderBottom:'1px solid var(--line)' };
-            const inSt = { width:'100%', padding:'4px 6px', fontSize:12, border:'1px solid transparent', background:'transparent', outline:'none', fontFamily:'inherit', borderRadius:4 };
+            // 제품 내역은 칸이 9개라 여백을 줄여 모델명이 잘리지 않게
+            const cellSt = { padding: isProduct ? '4px 1px' : '4px 6px', border:0, borderBottom:'1px solid var(--line)' };
+            const inSt = { width:'100%', minWidth:0, padding: isProduct ? '4px 2px' : '4px 6px', fontSize:12, border:'1px solid transparent', background:'transparent', outline:'none', fontFamily:'inherit', borderRadius:4 };
             const nSt = { ...inSt, textAlign:'right', fontVariantNumeric:'tabular-nums' };
             return (
               <tr key={i}>
@@ -1291,14 +1293,15 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
                 )}
                 {isProduct && (
                   <>
-                    <td style={cellSt}><input style={inSt} value={r.name||''} onChange={e => updateItem(i, 'name', e.target.value)}/></td>
-                    <td style={cellSt}><input style={inSt} value={r.model||''} onChange={e => updateItem(i, 'model', e.target.value)}/></td>
+                    <td style={{...cellSt, textAlign:'center', color:'var(--ink-3)', fontVariantNumeric:'tabular-nums'}}>{i + 1}</td>
+                    <td style={cellSt}><input style={inSt} title={r.name||''} value={r.name||''} onChange={e => updateItem(i, 'name', e.target.value)}/></td>
+                    <td style={cellSt}><input style={inSt} title={r.model||''} value={r.model||''} onChange={e => updateItem(i, 'model', e.target.value)}/></td>
                     <td style={cellSt}><input style={inSt} value={r.unit||''} onChange={e => updateItem(i, 'unit', e.target.value)}/></td>
                     <td style={cellSt}><input style={nSt} value={r.qty||''} onChange={e => updateItem(i, 'qty', e.target.value)}/></td>
                     <td style={cellSt}><NumInput style={nSt} aria-label={`${i + 1}번째 줄 출고가`} value={r.listPrice} onCommit={v => patchItem(i, window.productPatch(r, 'listPrice', v))}/></td>
                     <td style={cellSt}><NumInput percent style={nSt} aria-label={`${i + 1}번째 줄 DC율`} value={window.dcOf(r)} onCommit={v => { if (Math.abs(v - window.dcOf(r)) > 0.0005) patchItem(i, window.productPatch(r, 'dcRate', v)); }}/></td>
                     <td style={cellSt}><NumInput style={nSt} aria-label={`${i + 1}번째 줄 재료비 단가`} value={r.unitPrice} onCommit={v => patchItem(i, window.productPatch(r, 'unitPrice', v))}/></td>
-                    <td style={{...cellSt, textAlign:'right', paddingRight:10, fontWeight:600, fontVariantNumeric:'tabular-nums'}}>
+                    <td style={{...cellSt, textAlign:'right', paddingRight:4, fontWeight:600, fontVariantNumeric:'tabular-nums'}}>
                       {_fmtNum((Number(r.qty)||0) * (Number(r.unitPrice)||0))}
                     </td>
                     <td style={cellSt}><button onClick={() => removeItem(i)} style={{width:20, height:20, padding:0, border:0, background:'transparent', color:'var(--danger)', cursor:'pointer', fontSize:14}}>×</button></td>
@@ -1320,7 +1323,7 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
           })}
           {/* 합계 행 */}
           <tr style={{background:'var(--green-25, #F7FAF7)', fontWeight:700}}>
-            <td colSpan={isInstall ? 5 : isProduct ? 7 : 3} style={{padding:'8px 10px', textAlign:'right', borderTop:'2px solid var(--green-800, #22503A)'}}>
+            <td colSpan={isInstall ? 5 : isProduct ? 8 : 3} style={{padding:'8px 10px', textAlign:'right', borderTop:'2px solid var(--green-800, #22503A)'}}>
               합계
             </td>
             <td style={{padding:'8px 10px', textAlign:'right', paddingRight:10, borderTop:'2px solid var(--green-800, #22503A)', fontVariantNumeric:'tabular-nums'}}>

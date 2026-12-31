@@ -303,11 +303,11 @@ async function exportItemsXlsx({ kind, rows, projectName }) {
   const priced = kind === 'product' || kind === 'install';
   const cols = kind === 'product'
     ? [text('name','품명',28), text('model','모델',22), text('unit','단위',8), number('qty','수량',8), number('listPrice','출고가',15),
-       { head:'DC', width:8, fmt:'0.0%', get: r => window.dcOf(r) || null },
-       // 재료비 단가 = 출고가 × (1 − DC) 수식. 출고가가 없는 줄은 값 그대로
+       { head:'DC', width:8, fmt:'0.0%', get: r => Number(r.listPrice) > 0 ? window.dcOf(r) : null },
+       // 재료비 단가 = 출고가 × (1 − DC) 천 원 올림 수식. 출고가가 없거나 단가를 따로 적은 줄은 값 그대로
        { head:'재료비 단가', width:15, fmt:'#,##0', get: r => num(r.unitPrice),
-         formula: (row) => `ROUND(${row.getCell(6).address}*(1-${row.getCell(7).address}),0)`,
-         useFormula: r => Number(r.listPrice) > 0 && Number(r.unitPrice) > 0, result: r => Number(r.unitPrice) || 0 }]
+         formula: (row) => `ROUNDUP(${row.getCell(6).address}*(1-${row.getCell(7).address}),-3)`,
+         useFormula: r => Number(r.listPrice) > 0 && Number(r.unitPrice) === window.productUnit(r.listPrice, window.dcOf(r)), result: r => Number(r.unitPrice) || 0 }]
     : kind === 'install'
     ? [text('name','품명',30), text('spec','규격',16), number('qty','수량',8), text('unit','단위',8), number('unitPrice','단가',15)]
     : [text('name','내용',34), text('unit','단위',8), number('qty','수량',8), number('amount','금액',16)];
