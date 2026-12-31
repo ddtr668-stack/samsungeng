@@ -328,7 +328,7 @@
               <td class="ctr">${_esc(r.unit)}</td>
               <td class="num">${_num(r.qty)}</td>
               <td class="num">${_num(r.listPrice)}</td>
-              <td class="num">${r.dcRate ? (r.dcRate * 100).toFixed(0) + '%' : '-'}</td>
+              <td class="num">${window.dcOf(r) ? (window.dcOf(r) * 100).toFixed(0) + '%' : '-'}</td>
               <td class="num">${_num(r.unitPrice)}</td>
               <td class="num">${_num((Number(r.qty)||0) * (Number(r.unitPrice)||0))}</td>
             </tr>

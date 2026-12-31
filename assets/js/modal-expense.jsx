@@ -926,12 +926,33 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
     if (!silent) { toast?.(`계약 ${labels.join('·')} 금액을 저장했습니다`, 'success'); onSaved?.()?.catch?.(() => {}); }
     return labels;
   };
+  // 지난 회차를 불러오면 그때 저장한 내역이 보임 → 계약의 최신 내역과 다르면 알려 주고 바꿀 수 있게
+  const itemsKey = (rows) => JSON.stringify((rows || []).filter(r => !window.expenseRowsBlank([r]))
+    .map(r => [r.name || '', r.model || r.spec || '', Number(r.qty) || 0, Number(r.unitPrice) || 0, Number(r.amount) || 0]));
+  const latestNotice = (k) => {
+    const rec = savedRecordsRef.current[k];
+    const cur = { product: productItems, install: installItems, etc: etcItems, commission: commissionItems }[k];
+    if (!selectedRound || !rec || window.expenseRowsBlank(rec.items) || itemsKey(rec.items) === itemsKey(cur)) return null;
+    const sum = (rows) => Math.round(rows.reduce((s, r) => s + (k === 'etc' || k === 'commission' ? Number(r.amount) || 0 : (Number(r.qty) || 0) * (Number(r.unitPrice) || 0)), 0)).toLocaleString();
+    const useLatest = () => {
+      ({ product: setProductItems, install: setInstallItems, etc: setEtcItems, commission: setCommissionItems })[k](rec.items);
+      if (k === 'product') { setProductSummary(rec.summary || null); if (rec.filename) { setProductFilename(rec.filename); setProductFileUrl(rec.fileUrl || ''); } }
+      if (k === 'install' && rec.filename) { setInstallFilename(rec.filename); setInstallFileUrl(rec.fileUrl || ''); }
+    };
+    return (
+      <div role="status" style={{display:'flex', alignItems:'center', gap:8, margin:'0 0 8px', padding:'8px 10px', background:'#FDF0EC', border:'1px solid #EBC3B8', borderRadius:6, fontSize:12, flexWrap:'wrap'}}>
+        <span style={{flex:1, minWidth:220}}>지금 보이는 것은 <b>지난 회차에 저장한 내역 {sum(cur)}원</b>입니다. 계약의 최신 내역은 <b>{sum(rec.items)}원</b>입니다.</span>
+        <button type="button" onClick={useLatest} style={{padding:'5px 12px', fontSize:11.5, fontWeight:700, background:'var(--danger)', color:'#fff', border:0, borderRadius:5, cursor:'pointer'}}>최신 내역 불러오기</button>
+      </div>
+    );
+  };
   const budgetBanner = (k, extra) => {
     const m = BUDGET_META[k];
+    const latest = latestNotice(k);
     const changed = m.value !== (baseBudgets[k] || 0);
     const editable = typeof canEdit !== 'function' || canEdit();
-    if (!(changed && editable) && !extra) return null;
-    return (
+    if (!(changed && editable) && !extra) return latest;
+    return (<>{latest}
       <div style={{display:'flex', alignItems:'center', gap:8, margin:'0 0 8px', padding:'7px 10px', background:'#FFF8E6', border:'1px solid #F0D9A0', borderRadius:6, fontSize:11.5, flexWrap:'wrap'}}>
         {changed && editable ? (<>
           <span style={{flex:1, minWidth:220}}>{m.label} 총액 {(baseBudgets[k] || 0).toLocaleString()}원 → <b>{m.value.toLocaleString()}원</b> (출력물에는 바로 반영 · 지출품의서 [저장] 시 계약에도 반영)</span>
@@ -944,7 +965,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
           </button>
         </>) : <span style={{flex:1}}/>}
         {extra}
-      </div>
+      </div></>
     );
   };
 

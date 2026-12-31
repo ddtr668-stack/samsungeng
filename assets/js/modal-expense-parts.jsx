@@ -1155,6 +1155,7 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
     : { name:'', unit:'', qty:'', amount:'', note:'', receipt: null };
 
   const updateItem = (i, k, v) => setItems(items.map((r, idx) => idx === i ? { ...r, [k]: v } : r));
+  const patchItem = (i, p) => setItems(items.map((r, idx) => idx === i ? { ...r, ...p } : r));
   const removeItem = (i) => setItems(items.filter((_, idx) => idx !== i));
   const addItem = () => setItems([...items, {...emptyRow}]);
 
@@ -1244,13 +1245,13 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
             {isProduct && (
               <>
                 <th style={{padding:'8px 10px', textAlign:'left', width:'26%'}}>품명</th>
-                <th style={{padding:'8px 10px', textAlign:'left', width:'14%'}}>모델</th>
+                <th style={{padding:'8px 10px', textAlign:'left', width:'13%'}}>모델</th>
                 <th style={{padding:'8px 10px', textAlign:'left', width:'6%'}}>단위</th>
                 <th style={{padding:'8px 10px', textAlign:'right', width:'6%'}}>수량</th>
                 <th style={{padding:'8px 10px', textAlign:'right', width:'14%'}}>출고가</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'6%'}}>DC%</th>
+                <th style={{padding:'8px 10px', textAlign:'right', width:'8%'}}>DC%</th>
                 <th style={{padding:'8px 10px', textAlign:'right', width:'14%'}}>재료비 단가</th>
-                <th style={{padding:'8px 10px', textAlign:'right', width:'14%'}}>재료비</th>
+                <th style={{padding:'8px 10px', textAlign:'right', width:'13%'}}>재료비</th>
                 <th style={{width:'40px'}}/>
               </>
             )}
@@ -1294,9 +1295,9 @@ const ItemsTable = ({ mode, items, setItems, onImport, importing, filename, onCl
                     <td style={cellSt}><input style={inSt} value={r.model||''} onChange={e => updateItem(i, 'model', e.target.value)}/></td>
                     <td style={cellSt}><input style={inSt} value={r.unit||''} onChange={e => updateItem(i, 'unit', e.target.value)}/></td>
                     <td style={cellSt}><input style={nSt} value={r.qty||''} onChange={e => updateItem(i, 'qty', e.target.value)}/></td>
-                    <td style={cellSt}><input style={nSt} value={r.listPrice||''} onChange={e => updateItem(i, 'listPrice', e.target.value)}/></td>
-                    <td style={cellSt}><input style={nSt} value={r.dcRate ? (r.dcRate*100).toFixed(0) : ''} onChange={e => updateItem(i, 'dcRate', (Number(e.target.value)||0)/100)}/></td>
-                    <td style={cellSt}><input style={nSt} value={r.unitPrice||''} onChange={e => updateItem(i, 'unitPrice', e.target.value)}/></td>
+                    <td style={cellSt}><NumInput style={nSt} aria-label={`${i + 1}번째 줄 출고가`} value={r.listPrice} onCommit={v => patchItem(i, window.productPatch(r, 'listPrice', v))}/></td>
+                    <td style={cellSt}><NumInput percent style={nSt} aria-label={`${i + 1}번째 줄 DC율`} value={window.dcOf(r)} onCommit={v => { if (Math.abs(v - window.dcOf(r)) > 0.0005) patchItem(i, window.productPatch(r, 'dcRate', v)); }}/></td>
+                    <td style={cellSt}><NumInput style={nSt} aria-label={`${i + 1}번째 줄 재료비 단가`} value={r.unitPrice} onCommit={v => patchItem(i, window.productPatch(r, 'unitPrice', v))}/></td>
                     <td style={{...cellSt, textAlign:'right', paddingRight:10, fontWeight:600, fontVariantNumeric:'tabular-nums'}}>
                       {_fmtNum((Number(r.qty)||0) * (Number(r.unitPrice)||0))}
                     </td>
