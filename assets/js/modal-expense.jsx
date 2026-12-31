@@ -506,8 +506,10 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
   }, [open, itemsReady, loadingHistory, expenseHistory]);
 
   // ─── 이전 회차 선택 시 자동 복원 ───
+  const [askLatest, setAskLatest] = useState(false);   // 지난 회차를 고른 직후: 최신 내역을 반영할지 물음
   const handleRoundSelect = (roundKey) => {
     setSelectedRound(roundKey);
+    setAskLatest(!!roundKey);
     if (!roundKey) { setForm(f => ({ ...f, paymentCount: String(nextRoundNo(expenseHistory)) })); return; }
     const r = expenseHistory.find(h => String(h.no || expenseHistory.indexOf(h)) === String(roundKey));
     if (!r) return;
@@ -929,22 +931,54 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
   // 지난 회차를 불러오면 그때 저장한 내역이 보임 → 계약의 최신 내역과 다르면 알려 주고 바꿀 수 있게
   const itemsKey = (rows) => JSON.stringify((rows || []).filter(r => !window.expenseRowsBlank([r]))
     .map(r => [r.name || '', r.model || r.spec || '', Number(r.qty) || 0, Number(r.unitPrice) || 0, Number(r.amount) || 0]));
-  const latestNotice = (k) => {
+  const LATEST_LABEL = { product:'제품대', install:'설치비', etc:'기타경비', commission:'영업수수료' };
+  const latestDiff = (k) => {
     const rec = savedRecordsRef.current[k];
     const cur = { product: productItems, install: installItems, etc: etcItems, commission: commissionItems }[k];
     if (!selectedRound || !rec || window.expenseRowsBlank(rec.items) || itemsKey(rec.items) === itemsKey(cur)) return null;
-    const sum = (rows) => Math.round(rows.reduce((s, r) => s + (k === 'etc' || k === 'commission' ? Number(r.amount) || 0 : (Number(r.qty) || 0) * (Number(r.unitPrice) || 0)), 0)).toLocaleString();
-    const useLatest = () => {
-      ({ product: setProductItems, install: setInstallItems, etc: setEtcItems, commission: setCommissionItems })[k](rec.items);
-      if (k === 'product') { setProductSummary(rec.summary || null); if (rec.filename) { setProductFilename(rec.filename); setProductFileUrl(rec.fileUrl || ''); } }
-      if (k === 'install' && rec.filename) { setInstallFilename(rec.filename); setInstallFileUrl(rec.fileUrl || ''); }
-    };
+    const sum = (rows) => Math.round(rows.reduce((s, r) => s + (k === 'etc' || k === 'commission' ? Number(r.amount) || 0 : (Number(r.qty) || 0) * (Number(r.unitPrice) || 0)), 0));
+    return { k, rec, old: sum(cur), latest: sum(rec.items) };
+  };
+  const applyLatest = ({ k, rec }) => {
+    ({ product: setProductItems, install: setInstallItems, etc: setEtcItems, commission: setCommissionItems })[k](rec.items);
+    if (k === 'product') { setProductSummary(rec.summary || null); if (rec.filename) { setProductFilename(rec.filename); setProductFileUrl(rec.fileUrl || ''); } }
+    if (k === 'install' && rec.filename) { setInstallFilename(rec.filename); setInstallFileUrl(rec.fileUrl || ''); }
+  };
+  const latestNotice = (k) => {
+    const d = latestDiff(k);
+    if (!d) return null;
     return (
       <div role="status" style={{display:'flex', alignItems:'center', gap:8, margin:'0 0 8px', padding:'8px 10px', background:'#FDF0EC', border:'1px solid #EBC3B8', borderRadius:6, fontSize:12, flexWrap:'wrap'}}>
-        <span style={{flex:1, minWidth:220}}>지금 보이는 것은 <b>지난 회차에 저장한 내역 {sum(cur)}원</b>입니다. 계약의 최신 내역은 <b>{sum(rec.items)}원</b>입니다.</span>
-        <button type="button" onClick={useLatest} style={{padding:'5px 12px', fontSize:11.5, fontWeight:700, background:'var(--danger)', color:'#fff', border:0, borderRadius:5, cursor:'pointer'}}>최신 내역 불러오기</button>
+        <span style={{flex:1, minWidth:220}}>지금 보이는 것은 <b>지난 회차에 저장한 내역 {d.old.toLocaleString()}원</b>입니다. 계약의 최신 내역은 <b>{d.latest.toLocaleString()}원</b>입니다.</span>
+        <button type="button" onClick={() => applyLatest(d)} style={{padding:'5px 12px', fontSize:11.5, fontWeight:700, background:'var(--danger)', color:'#fff', border:0, borderRadius:5, cursor:'pointer'}}>최신 내역 불러오기</button>
       </div>
     );
+  };
+  const latestAskDialog = () => {
+    const diffs = askLatest ? Object.keys(LATEST_LABEL).map(latestDiff).filter(Boolean) : [];
+    if (!diffs.length) return null;
+    const names = diffs.map(d => LATEST_LABEL[d.k]).join('·');
+    // 금회 요청액을 따로 적지 않은 회차는 내역 합계가 곧 청구액
+    const amountFollows = diffs.some(d => (d.k === 'product' && includeProduct && productAmount === '') || (d.k === 'etc' && includeEtc && etcAmount === '') || (d.k === 'commission' && includeCommission && commissionAmount === ''));
+    const btn = { padding:'10px 16px', fontSize:13, fontWeight:700, borderRadius:8, cursor:'pointer' };
+    return ReactDOM.createPortal(
+      <div style={{position:'fixed', inset:0, zIndex:10000, background:'rgba(20,25,20,.45)', display:'flex', alignItems:'center', justifyContent:'center', padding:16}}>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="xp-latest-title" style={{width:460, maxWidth:'100%', background:'#fff', borderRadius:14, padding:22, boxShadow:'0 20px 60px rgba(0,0,0,.25)'}}>
+          <h3 id="xp-latest-title" style={{margin:'0 0 6px', fontSize:17}}>{names} 내역이 변경되었습니다</h3>
+          <p style={{margin:'0 0 14px', fontSize:13, color:'var(--ink-2)'}}>{form.paymentCount}차 지출품의서에 변경된 내역을 반영할까요?</p>
+          {diffs.map(d => (
+            <div key={d.k} style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:8, marginBottom:8}}>
+              <div style={{padding:'10px 12px', border:'1px solid var(--line)', borderRadius:8}}><div style={{fontSize:11, color:'var(--ink-3)'}}>{LATEST_LABEL[d.k]} · 저장 당시</div><b style={{fontSize:15}}>{d.old.toLocaleString()}원</b></div>
+              <div style={{padding:'10px 12px', border:'1.5px solid var(--green-600)', borderRadius:8, background:'var(--green-50)'}}><div style={{fontSize:11, color:'var(--ink-3)'}}>{LATEST_LABEL[d.k]} · 변경 후</div><b style={{fontSize:15}}>{d.latest.toLocaleString()}원</b></div>
+            </div>
+          ))}
+          <p style={{margin:'8px 0 16px', fontSize:11.5, color:'var(--ink-3)'}}>{amountFollows ? '금회 요청액도 함께 바뀝니다. ' : ''}반영한 뒤 [저장]을 눌러야 이 회차 기록이 바뀝니다.</p>
+          <div style={{display:'flex', gap:8, justifyContent:'flex-end', flexWrap:'wrap'}}>
+            <button type="button" onClick={() => setAskLatest(false)} style={{...btn, background:'#fff', color:'var(--ink-2)', border:'1px solid var(--line)'}}>아니요, 그대로 두기</button>
+            <button type="button" autoFocus onClick={() => { diffs.forEach(applyLatest); setAskLatest(false); }} style={{...btn, background:'var(--green-800)', color:'#fff', border:0}}>예, 반영하기</button>
+          </div>
+        </div>
+      </div>, document.body);
   };
   const budgetBanner = (k, extra) => {
     const m = BUDGET_META[k];
@@ -1506,6 +1540,7 @@ const ExpenseModal = ({ open, onClose, contract, data, onSaved, draft }) => {
             </span>
           </div>
 
+          {latestAskDialog()}
           {/* 1. 제품대 */}
           <CategoryRow
             catKey="product" name="제품대" color={EXPENSE_CAT_COLOR.product}
